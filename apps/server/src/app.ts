@@ -10,6 +10,7 @@ import { requestIdMiddleware } from './middleware/requestId';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { healthRouter } from './modules/health/routes';
 import { authRouter } from './modules/auth/auth.routes';
+import { investigationRouter } from './modules/investigation/investigation.routes';
 
 export function createApp(): Application {
   const app = express();
@@ -84,6 +85,7 @@ export function createApp(): Application {
   // ── Routes ────────────────────────────────────────────────
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/investigations', investigationRouter);
 
   // ── 404 + error handler ───────────────────────────────────
   app.use(notFoundHandler);

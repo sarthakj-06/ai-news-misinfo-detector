@@ -32,6 +32,12 @@ const envSchema = z.object({
   ACCESS_TOKEN_TTL: z.string().default('15m'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
 
+  // Rate limits
+  RATE_LIMIT_ANON_RPM: z.coerce.number().int().positive().default(20),
+  RATE_LIMIT_ANON_RPH: z.coerce.number().int().positive().default(100),
+  RATE_LIMIT_AUTH_RPM: z.coerce.number().int().positive().default(60),
+  RATE_LIMIT_AUTH_INVESTIGATION_PER_DAY: z.coerce.number().int().positive().default(30),
+
   // Email
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
