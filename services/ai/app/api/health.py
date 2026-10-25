@@ -1,6 +1,9 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from datetime import datetime
+from datetime import datetime, timezone
+
+from ..security import verify_token
+from ..config import settings
 
 router = APIRouter()
 
@@ -9,35 +12,33 @@ class HealthResponse(BaseModel):
     status: str
     service: str
     timestamp: str
+    gemini_mode: str
 
 
 class ReadinessResponse(BaseModel):
     status: str
     timestamp: str
     model: str | None
-    modelAvailable: bool
+    model_available: bool
+    gemini_configured: bool
 
 
 @router.get("/health", response_model=HealthResponse)
-async def liveness():
+async def liveness(_: None = Depends(verify_token)):
     return HealthResponse(
         status="ok",
         service="verity-ai-service",
-        timestamp=datetime.utcnow().isoformat() + "Z",
+        timestamp=datetime.now(timezone.utc).isoformat(),
+        gemini_mode="LIVE" if settings.gemini_available else "MOCK",
     )
 
 
 @router.get("/ready", response_model=ReadinessResponse)
-async def readiness():
-    """
-    Readiness probe — checks that the configured Gemini model is available.
-    Model availability check is implemented in M5 when the full AI provider is set up.
-    """
-    from .config import settings
-
+async def readiness(_: None = Depends(verify_token)):
     return ReadinessResponse(
         status="ready",
-        timestamp=datetime.utcnow().isoformat() + "Z",
-        model=settings.gemini_model,
-        modelAvailable=True,  # Will be replaced by actual check in M5
+        timestamp=datetime.now(timezone.utc).isoformat(),
+        model=settings.gemini_model if settings.gemini_available else None,
+        model_available=settings.gemini_available,
+        gemini_configured=settings.gemini_available,
     )
