@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient({
-  datasources: { db: { url: process.env['DATABASE_URL'] } },
+  datasources: { db: { url: process.env['DATABASE_URL'] ?? '' } },
 });
 
 // Helper: create a minimal user
@@ -30,7 +30,7 @@ async function createInvestigation(userId: string, key?: string) {
       userId,
       inputType: 'CLAIM',
       rawInput: 'The earth is round',
-      idempotencyKey: key,
+      ...(key !== undefined && { idempotencyKey: key }),
     },
   });
 }

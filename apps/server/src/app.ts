@@ -9,6 +9,7 @@ import { logger } from './common/logging/logger';
 import { requestIdMiddleware } from './middleware/requestId';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { healthRouter } from './modules/health/routes';
+import { authRouter } from './modules/auth/auth.routes';
 
 export function createApp(): Application {
   const app = express();
@@ -82,6 +83,7 @@ export function createApp(): Application {
 
   // ── Routes ────────────────────────────────────────────────
   app.use('/api/v1', healthRouter);
+  app.use('/api/v1/auth', authRouter);
 
   // ── 404 + error handler ───────────────────────────────────
   app.use(notFoundHandler);
