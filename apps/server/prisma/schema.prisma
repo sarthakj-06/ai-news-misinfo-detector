@@ -1,0 +1,713 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Enums ─────────────────────────────────────────────────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum InputType {
+  URL
+  TEXT
+  CLAIM
+  CLAIM_BATCH
+}
+
+enum InvestigationStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  PARTIAL
+  FAILED
+  CANCELLED
+  INTERRUPTED
+}
+
+enum JobStage {
+  QUEUED
+  FETCHING
+  EXTRACTING_CLAIMS
+  SEARCHING
+  RETRIEVING_EVIDENCE
+  ASSESSING
+  VALIDATING_CITATIONS
+  FINALIZING
+  DONE
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+  CANCELLED
+  INTERRUPTED
+}
+
+enum ErrorClass {
+  VALIDATION
+  FETCH_BLOCKED
+  FETCH_FAILED
+  PARSE_FAILED
+  SEARCH_FAILED
+  SEARCH_QUOTA
+  AI_TIMEOUT
+  AI_RATE_LIMIT
+  AI_INVALID_OUTPUT
+  CITATION_INVALID
+  UNSUPPORTED_LANGUAGE
+  INTERNAL
+}
+
+enum AssessmentLabel {
+  SUPPORTED
+  CONTRADICTED
+  PARTIALLY_SUPPORTED
+  DISPUTED
+  INSUFFICIENT_EVIDENCE
+  NOT_VERIFIABLE
+}
+
+enum ClaimStatus {
+  PENDING
+  RETRIEVING
+  ASSESSING
+  ASSESSED
+  RETRIEVAL_FAILED
+  ANALYSIS_FAILED
+}
+
+enum EvidenceStrength {
+  LOW
+  MODERATE
+  HIGH
+}
+
+enum EvidenceRelationship {
+  SUPPORTS
+  CONTRADICTS
+  CONTEXT
+}
+
+enum Directness {
+  DIRECT
+  INDIRECT
+}
+
+enum EvidenceType {
+  PRIMARY
+  SECONDARY
+  UNKNOWN
+}
+
+enum SourceType {
+  NEWS
+  GOVERNMENT
+  ACADEMIC
+  FACT_CHECK
+  ORGANIZATION
+  SOCIAL
+  REFERENCE
+  OTHER
+}
+
+enum FetchStatus {
+  RETRIEVED
+  SNIPPET_ONLY
+  BLOCKED
+  UNAVAILABLE
+  PARSE_FAILED
+  UNSUPPORTED_LANGUAGE
+}
+
+enum ClaimCategory {
+  STATISTICAL
+  EVENT
+  QUOTE
+  SCIENTIFIC
+  POLITICAL
+  HEALTH
+  ECONOMIC
+  LEGAL
+  OTHER
+}
+
+enum Theme {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum NotificationType {
+  INVESTIGATION_COMPLETED
+  INVESTIGATION_PARTIAL
+  INVESTIGATION_FAILED
+  REFRESH_COMPLETED
+  SHARE_ACCESSED
+  SECURITY_EVENT
+  USAGE_LIMIT
+}
+
+enum ExportFormat {
+  PDF
+  MARKDOWN
+}
+
+enum ExportStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+// ── Models ────────────────────────────────────────────────────────────────────
+
+model User {
+  id              String      @id @default(cuid())
+  email           String      @unique
+  name            String
+  passwordHash    String
+  emailVerifiedAt DateTime?
+  status          UserStatus  @default(ACTIVE)
+  avatarUrl       String?
+  lastLoginAt     DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  sessions              Session[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens   PasswordResetToken[]
+  preferences           UserPreference?
+  roles                 UserRole[]
+  investigations        Investigation[]
+  collections           ResearchCollection[]
+  bookmarks             Bookmark[]
+  tags                  Tag[]
+  notifications         Notification[]
+  shareLinks            ShareLink[]
+  exportJobs            ExportJob[]
+  auditLogs             AuditLog[]
+  usageRecords          UsageRecord[]
+
+  @@index([email])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model Session {
+  id              String    @id @default(cuid())
+  userId          String
+  refreshTokenHash String   @unique
+  familyId        String
+  userAgent       String?
+  ip              String?
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  replacedById    String?
+  lastUsedAt      DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UserPreference {
+  id                    String  @id @default(cuid())
+  userId                String  @unique
+  language              String  @default("en")
+  theme                 Theme   @default(SYSTEM)
+  notifyInApp           Json    @default("{}")
+  notifyEmail           Boolean @default(true)
+  defaultReportLanguage String  @default("en")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Role {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  createdAt   DateTime     @default(now())
+
+  permissions RolePermission[]
+  users       UserRole[]
+}
+
+model Permission {
+  id        String           @id @default(cuid())
+  key       String           @unique
+  createdAt DateTime         @default(now())
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@unique([userId, roleId])
+}
+
+model Investigation {
+  id              String              @id @default(cuid())
+  userId          String
+  title           String?
+  inputType       InputType
+  rawInput        String
+  inputUrl        String?
+  reportLanguage  String              @default("en")
+  topic           String?
+  contextNote     String?
+  contextDate     DateTime?
+  status          InvestigationStatus @default(QUEUED)
+  idempotencyKey  String?
+  currentVersion  Int                 @default(0)
+  completedAt     DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobs            InvestigationJob[]
+  article         Article?
+  claims          Claim[]
+  evidenceSources EvidenceSource[]
+  aiModelRuns     AiModelRun[]
+  searchRuns      SearchProviderRun[]
+  exportJobs      ExportJob[]
+  shareLinks      ShareLink[]
+  collectionItems CollectionItem[]
+  tags            InvestigationTag[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model InvestigationJob {
+  id               String     @id @default(cuid())
+  investigationId  String
+  kind             String     @default("INITIAL")
+  status           JobStatus  @default(QUEUED)
+  stage            JobStage   @default(QUEUED)
+  attempt          Int        @default(1)
+  maxAttempts      Int        @default(3)
+  errorClass       ErrorClass?
+  errorMessage     String?
+  stageLog         Json       @default("[]")
+  bullJobId        String?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  heartbeatAt      DateTime   @default(now())
+  cancelRequested  Boolean    @default(false)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  assessments   ClaimAssessment[]
+  aiModelRuns   AiModelRun[]
+  searchRuns    SearchProviderRun[]
+
+  @@index([investigationId])
+  @@index([status])
+  @@index([heartbeatAt])
+}
+
+model Article {
+  id              String      @id @default(cuid())
+  investigationId String      @unique
+  url             String?
+  canonicalUrl    String?
+  title           String?
+  publisher       String?
+  author          String?
+  publishedAt     DateTime?
+  retrievedAt     DateTime    @default(now())
+  language        String?
+  contentText     String
+  contentHash     String
+  fetchStatus     FetchStatus @default(RETRIEVED)
+  createdAt       DateTime    @default(now())
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+}
+
+model Claim {
+  id              String        @id @default(cuid())
+  investigationId String
+  ordinal         Int
+  originalText    String
+  normalizedText  String?
+  category        ClaimCategory @default(OTHER)
+  language        String        @default("en")
+  spanStart       Int?
+  spanEnd         Int?
+  contextSnippet  String?
+  entities        Json?
+  datesMentioned  Json?
+  status          ClaimStatus   @default(PENDING)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  investigation Investigation   @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  assessments   ClaimAssessment[]
+  evidence      ClaimEvidence[]
+
+  @@index([investigationId])
+  @@index([status])
+}
+
+model ClaimAssessment {
+  id                      String          @id @default(cuid())
+  claimId                 String
+  version                 Int
+  label                   AssessmentLabel
+  evidenceStrength        EvidenceStrength
+  strengthComponents      Json
+  summary                 String
+  reasoning               Json
+  limitations             Json
+  modelReportedConfidence Float?
+  language                String          @default("en")
+  methodologyVersion      String          @default("1.0")
+  aiModelRunId            String?
+  jobId                   String?
+  createdAt               DateTime        @default(now())
+
+  claim      Claim           @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  job        InvestigationJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  evidence   ClaimEvidence[]
+
+  @@unique([claimId, version])
+  @@index([claimId])
+  @@index([jobId])
+}
+
+model EvidenceSource {
+  id                String      @id @default(cuid())
+  investigationId   String
+  url               String
+  canonicalUrl      String
+  canonicalUrlHash  String
+  title             String?
+  publisherDomain   String
+  sourceProfileId   String?
+  publishedAt       DateTime?
+  retrievedAt       DateTime    @default(now())
+  language          String?
+  sourceType        SourceType  @default(OTHER)
+  evidenceType      EvidenceType @default(UNKNOWN)
+  fetchStatus       FetchStatus @default(RETRIEVED)
+  contentExcerpt    String
+  contentHash       String?
+  originGroupId     String?
+  searchProviderRunId String?
+  snippet           String?
+  createdAt         DateTime    @default(now())
+
+  investigation Investigation   @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  sourceProfile SourceProfile?  @relation(fields: [sourceProfileId], references: [id], onDelete: SetNull)
+  claimEvidence ClaimEvidence[]
+
+  @@unique([investigationId, canonicalUrlHash])
+  @@index([investigationId])
+  @@index([publisherDomain])
+  @@index([originGroupId])
+}
+
+model ClaimEvidence {
+  id               String              @id @default(cuid())
+  claimId          String
+  assessmentId     String?
+  evidenceSourceId String
+  relationship     EvidenceRelationship
+  directness       Directness          @default(INDIRECT)
+  relevanceScore   Float
+  excerpt          String
+  relevanceNote    String
+  limitationNote   String?
+  createdAt        DateTime            @default(now())
+
+  claim          Claim           @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  assessment     ClaimAssessment? @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  evidenceSource EvidenceSource  @relation(fields: [evidenceSourceId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, evidenceSourceId, relationship])
+  @@index([claimId])
+  @@index([assessmentId])
+  @@index([evidenceSourceId])
+}
+
+model SourceProfile {
+  id             String    @id @default(cuid())
+  domain         String    @unique
+  displayName    String?
+  sourceType     SourceType?
+  notes          Json?
+  firstSeenAt    DateTime  @default(now())
+  analysisCount  Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  evidenceSources EvidenceSource[]
+}
+
+model ResearchCollection {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  isShared    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CollectionItem[]
+  activity  CollectionActivity[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model CollectionItem {
+  id             String   @id @default(cuid())
+  collectionId   String
+  investigationId String
+  addedAt        DateTime @default(now())
+
+  collection   ResearchCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  investigation Investigation      @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, investigationId])
+  @@index([collectionId])
+  @@index([investigationId])
+}
+
+model CollectionActivity {
+  id           String   @id @default(cuid())
+  collectionId String
+  action       String
+  actorId      String
+  meta         Json     @default("{}")
+  createdAt    DateTime @default(now())
+
+  collection ResearchCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@index([collectionId])
+}
+
+model Bookmark {
+  id         String   @id @default(cuid())
+  userId     String
+  targetType String
+  targetId   String
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetType, targetId])
+  @@index([userId])
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  createdAt DateTime @default(now())
+
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  investigations  InvestigationTag[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model InvestigationTag {
+  investigationId String
+  tagId           String
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  tag           Tag           @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([investigationId, tagId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model ShareLink {
+  id              String    @id @default(cuid())
+  investigationId String
+  version         Int
+  createdById     String
+  tokenHash       String    @unique
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  accessCount     Int       @default(0)
+  lastAccessedAt  DateTime?
+  includeEvidence Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  creator       User          @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([investigationId])
+  @@index([createdById])
+}
+
+model AuditLog {
+  id         String    @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  meta       Json      @default("{}")
+  ip         String?
+  createdAt  DateTime  @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model UsageRecord {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String
+  quantity  Int
+  period    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, period, kind])
+}
+
+model AiModelRun {
+  id               String    @id @default(cuid())
+  investigationId  String?
+  jobId            String?
+  stage            String
+  model            String
+  promptTokens     Int
+  completionTokens Int
+  latencyMs        Int
+  status           String
+  errorClass       ErrorClass?
+  estimatedCostUsd Float?
+  createdAt        DateTime  @default(now())
+
+  investigation Investigation?   @relation(fields: [investigationId], references: [id], onDelete: SetNull)
+  job           InvestigationJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([investigationId])
+  @@index([jobId])
+}
+
+model SearchProviderRun {
+  id              String     @id @default(cuid())
+  investigationId String
+  jobId           String?
+  provider        String
+  query           String
+  resultCount     Int        @default(0)
+  status          String
+  latencyMs       Int
+  errorClass      ErrorClass?
+  createdAt       DateTime   @default(now())
+
+  investigation Investigation    @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  job           InvestigationJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([investigationId])
+  @@index([jobId])
+}
+
+model ExportJob {
+  id              String       @id @default(cuid())
+  investigationId String
+  requestedById   String
+  format          ExportFormat
+  status          ExportStatus @default(QUEUED)
+  fileKey         String?
+  assessmentVersion Int
+  errorMessage    String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  requestedBy   User          @relation(fields: [requestedById], references: [id], onDelete: Cascade)
+
+  @@index([investigationId])
+  @@index([requestedById])
+}

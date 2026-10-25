@@ -1,0 +1,142 @@
+{
+  "app": {
+    "name": "Verity AI",
+    "tagline": "दावे को समझें। साक्ष्य की जांच करें। सूचित निर्णय लें।",
+    "loading": "लोड हो रहा है...",
+    "error": "कुछ गलत हो गया",
+    "retry": "पुनः प्रयास करें",
+    "cancel": "रद्द करें",
+    "save": "सहेजें",
+    "delete": "हटाएं",
+    "confirm": "पुष्टि करें",
+    "back": "वापस",
+    "next": "आगे",
+    "submit": "जमा करें",
+    "edit": "संपादित करें",
+    "close": "बंद करें",
+    "search": "खोजें",
+    "filter": "फ़िल्टर",
+    "sort": "क्रमबद्ध करें",
+    "export": "निर्यात",
+    "share": "साझा करें",
+    "copy": "कॉपी करें",
+    "copied": "कॉपी हो गया!",
+    "comingSoon": "जल्द आ रहा है"
+  },
+  "nav": {
+    "overview": "अवलोकन",
+    "newInvestigation": "नई जांच",
+    "investigations": "जांच",
+    "claimsExplorer": "दावे",
+    "evidenceExplorer": "साक्ष्य",
+    "sourceExplorer": "स्रोत",
+    "library": "शोध पुस्तकालय",
+    "analytics": "विश्लेषण",
+    "settings": "सेटिंग्स",
+    "admin": "प्रशासन"
+  },
+  "auth": {
+    "signIn": "साइन इन करें",
+    "signUp": "खाता बनाएं",
+    "signOut": "साइन आउट",
+    "email": "ईमेल",
+    "password": "पासवर्ड",
+    "confirmPassword": "पासवर्ड की पुष्टि करें",
+    "name": "पूरा नाम",
+    "forgotPassword": "पासवर्ड भूल गए?",
+    "resetPassword": "पासवर्ड रीसेट करें",
+    "verifyEmail": "ईमेल सत्यापित करें",
+    "resendVerification": "सत्यापन ईमेल पुनः भेजें",
+    "changePassword": "पासवर्ड बदलें",
+    "currentPassword": "वर्तमान पासवर्ड",
+    "newPassword": "नया पासवर्ड",
+    "alreadyHaveAccount": "पहले से खाता है?",
+    "noAccount": "खाता नहीं है?",
+    "emailVerified": "ईमेल सफलतापूर्वक सत्यापित",
+    "verificationSent": "सत्यापन ईमेल भेजा गया",
+    "passwordChanged": "पासवर्ड सफलतापूर्वक बदला गया",
+    "passwordReset": "पासवर्ड सफलतापूर्वक रीसेट",
+    "sessionRevoked": "सत्र रद्द किया गया",
+    "allSessionsRevoked": "अन्य सभी सत्र रद्द किए गए"
+  },
+  "investigation": {
+    "new": "नई जांच",
+    "status": {
+      "QUEUED": "कतार में",
+      "PROCESSING": "प्रक्रिया में",
+      "COMPLETED": "पूर्ण",
+      "PARTIAL": "आंशिक",
+      "FAILED": "विफल",
+      "CANCELLED": "रद्द",
+      "INTERRUPTED": "बाधित"
+    },
+    "stage": {
+      "QUEUED": "कतार में",
+      "FETCHING": "लेख प्राप्त हो रहा है",
+      "EXTRACTING_CLAIMS": "दावे निकाले जा रहे हैं",
+      "SEARCHING": "साक्ष्य खोजा जा रहा है",
+      "RETRIEVING_EVIDENCE": "साक्ष्य प्राप्त हो रहा है",
+      "ASSESSING": "दावों का मूल्यांकन",
+      "VALIDATING_CITATIONS": "उद्धरण सत्यापित हो रहे हैं",
+      "FINALIZING": "अंतिम रूप दिया जा रहा है",
+      "DONE": "पूर्ण"
+    },
+    "inputType": {
+      "URL": "लेख URL",
+      "TEXT": "पाठ चिपकाएं",
+      "CLAIM": "एकल दावा",
+      "CLAIM_BATCH": "एकाधिक दावे"
+    }
+  },
+  "assessment": {
+    "label": {
+      "SUPPORTED": "समर्थित",
+      "CONTRADICTED": "खंडित",
+      "PARTIALLY_SUPPORTED": "आंशिक रूप से समर्थित",
+      "DISPUTED": "विवादित",
+      "INSUFFICIENT_EVIDENCE": "अपर्याप्त साक्ष्य",
+      "NOT_VERIFIABLE": "सत्यापन योग्य नहीं"
+    },
+    "strength": {
+      "LOW": "कम",
+      "MODERATE": "मध्यम",
+      "HIGH": "उच्च",
+      "what": "इसका क्या अर्थ है?",
+      "explanation": "यह दर्शाता है कि कितना स्वतंत्र, प्रासंगिक और सुसंगत साक्ष्य प्राप्त किया गया — यह दावे के सच होने की संभावना नहीं है।"
+    }
+  },
+  "evidence": {
+    "relationship": {
+      "SUPPORTS": "समर्थन करता है",
+      "CONTRADICTS": "खंडन करता है",
+      "CONTEXT": "संदर्भ"
+    },
+    "fetchStatus": {
+      "RETRIEVED": "प्राप्त",
+      "SNIPPET_ONLY": "केवल अंश",
+      "BLOCKED": "अवरुद्ध",
+      "UNAVAILABLE": "अनुपलब्ध",
+      "PARSE_FAILED": "पार्स विफल",
+      "UNSUPPORTED_LANGUAGE": "असमर्थित भाषा"
+    },
+    "retrievalFailed": "साक्ष्य प्राप्त नहीं हो सका",
+    "snippetOnly": "इस स्रोत के लिए केवल खोज अंश उपलब्ध था; पूर्ण सामग्री प्राप्त नहीं की गई।",
+    "sameOrigin": "इसी स्रोत पर आधारित प्रतीत होता है"
+  },
+  "errors": {
+    "VALIDATION_ERROR": "सत्यापन विफल",
+    "UNAUTHORIZED": "जारी रखने के लिए साइन इन करें",
+    "FORBIDDEN": "आपके पास इस तक पहुंचने की अनुमति नहीं है",
+    "NOT_FOUND": "नहीं मिला",
+    "CONFLICT": "यह पहले से मौजूद है",
+    "RATE_LIMITED": "बहुत अधिक अनुरोध। कृपया प्रतीक्षा करें।",
+    "QUOTA_EXCEEDED": "कोटा समाप्त। आपकी सीमा {{resetAt}} को रीसेट होगी।",
+    "INTERNAL_ERROR": "एक अप्रत्याशित त्रुटि हुई। कृपया पुनः प्रयास करें।",
+    "ACCOUNT_SUSPENDED": "आपका खाता निलंबित कर दिया गया है। सहायता से संपर्क करें।",
+    "NETWORK_ERROR": "नेटवर्क त्रुटि। अपना कनेक्शन जांचें और पुनः प्रयास करें।"
+  },
+  "methodology": {
+    "title": "Verity AI कैसे काम करता है",
+    "stance": "Verity AI साक्ष्य की जांच करता है। यह अचूक सत्य-परीक्षक नहीं है।"
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "app": {
+    "name": "Verity AI",
+    "tagline": "Understand the claim. Examine the evidence. Make an informed decision.",
+    "loading": "Loading...",
+    "error": "Something went wrong",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "back": "Back",
+    "next": "Next",
+    "submit": "Submit",
+    "edit": "Edit",
+    "close": "Close",
+    "search": "Search",
+    "filter": "Filter",
+    "sort": "Sort",
+    "export": "Export",
+    "share": "Share",
+    "copy": "Copy",
+    "copied": "Copied!",
+    "comingSoon": "Coming soon"
+  },
+  "nav": {
+    "overview": "Overview",
+    "newInvestigation": "New Investigation",
+    "investigations": "Investigations",
+    "claimsExplorer": "Claims Explorer",
+    "evidenceExplorer": "Evidence Explorer",
+    "sourceExplorer": "Source Explorer",
+    "library": "Research Library",
+    "analytics": "Analytics",
+    "settings": "Settings",
+    "admin": "Admin"
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signUp": "Create account",
+    "signOut": "Sign out",
+    "email": "Email",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "name": "Full name",
+    "forgotPassword": "Forgot password?",
+    "resetPassword": "Reset password",
+    "verifyEmail": "Verify email",
+    "resendVerification": "Resend verification email",
+    "changePassword": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "alreadyHaveAccount": "Already have an account?",
+    "noAccount": "Don't have an account?",
+    "emailVerified": "Email verified successfully",
+    "verificationSent": "Verification email sent",
+    "passwordChanged": "Password changed successfully",
+    "passwordReset": "Password reset successfully",
+    "sessionRevoked": "Session revoked",
+    "allSessionsRevoked": "All other sessions revoked"
+  },
+  "investigation": {
+    "new": "New Investigation",
+    "status": {
+      "QUEUED": "Queued",
+      "PROCESSING": "Processing",
+      "COMPLETED": "Completed",
+      "PARTIAL": "Partial",
+      "FAILED": "Failed",
+      "CANCELLED": "Cancelled",
+      "INTERRUPTED": "Interrupted"
+    },
+    "stage": {
+      "QUEUED": "Queued",
+      "FETCHING": "Fetching article",
+      "EXTRACTING_CLAIMS": "Extracting claims",
+      "SEARCHING": "Searching for evidence",
+      "RETRIEVING_EVIDENCE": "Retrieving evidence",
+      "ASSESSING": "Assessing claims",
+      "VALIDATING_CITATIONS": "Validating citations",
+      "FINALIZING": "Finalizing",
+      "DONE": "Done"
+    },
+    "inputType": {
+      "URL": "Article URL",
+      "TEXT": "Paste text",
+      "CLAIM": "Single claim",
+      "CLAIM_BATCH": "Multiple claims"
+    }
+  },
+  "assessment": {
+    "label": {
+      "SUPPORTED": "Supported",
+      "CONTRADICTED": "Contradicted",
+      "PARTIALLY_SUPPORTED": "Partially supported",
+      "DISPUTED": "Disputed",
+      "INSUFFICIENT_EVIDENCE": "Insufficient evidence",
+      "NOT_VERIFIABLE": "Not verifiable"
+    },
+    "strength": {
+      "LOW": "Low",
+      "MODERATE": "Moderate",
+      "HIGH": "High",
+      "what": "What does this mean?",
+      "explanation": "This indicates how much independent, relevant, and consistent evidence was retrieved — not a probability that the claim is true."
+    }
+  },
+  "evidence": {
+    "relationship": {
+      "SUPPORTS": "Supports",
+      "CONTRADICTS": "Contradicts",
+      "CONTEXT": "Context"
+    },
+    "fetchStatus": {
+      "RETRIEVED": "Retrieved",
+      "SNIPPET_ONLY": "Snippet only",
+      "BLOCKED": "Blocked",
+      "UNAVAILABLE": "Unavailable",
+      "PARSE_FAILED": "Parse failed",
+      "UNSUPPORTED_LANGUAGE": "Unsupported language"
+    },
+    "retrievalFailed": "Evidence could not be retrieved",
+    "snippetOnly": "Only a search snippet was available for this source; full content was not retrieved.",
+    "sameOrigin": "Appears to rely on the same origin as"
+  },
+  "errors": {
+    "VALIDATION_ERROR": "Validation failed",
+    "UNAUTHORIZED": "Please sign in to continue",
+    "FORBIDDEN": "You don't have permission to access this",
+    "NOT_FOUND": "Not found",
+    "CONFLICT": "This already exists",
+    "RATE_LIMITED": "Too many requests. Please wait before trying again.",
+    "QUOTA_EXCEEDED": "Quota exceeded. Your limit resets at {{resetAt}}.",
+    "INTERNAL_ERROR": "An unexpected error occurred. Please try again.",
+    "ACCOUNT_SUSPENDED": "Your account has been suspended. Contact support.",
+    "NETWORK_ERROR": "Network error. Check your connection and try again."
+  },
+  "methodology": {
+    "title": "How Verity AI Works",
+    "stance": "Verity AI examines evidence. It is not an infallible truth detector."
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "verity-ai",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Verity AI – AI-assisted news intelligence and claim-verification workbench",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n web,server,worker -c cyan,green,yellow \"pnpm --filter @verity/web dev\" \"pnpm --filter @verity/server dev\" \"pnpm --filter @verity/server worker\"",
+    "build": "pnpm --filter @verity/shared build && pnpm --filter @verity/server build && pnpm --filter @verity/web build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "e2e": "pnpm --filter @verity/web e2e",
+    "db:migrate": "pnpm --filter @verity/server db:migrate",
+    "db:seed": "pnpm --filter @verity/server db:seed",
+    "db:studio": "pnpm --filter @verity/server db:studio",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yaml,css}\" --ignore-path .gitignore"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3"
+  }
+}
