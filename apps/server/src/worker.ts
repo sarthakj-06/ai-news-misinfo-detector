@@ -1,8 +1,19 @@
+/**
+ * Verity AI Worker — Full Pipeline
+ * Stage machine: QUEUED → FETCHING → EXTRACTING_CLAIMS → SEARCHING →
+ *                RETRIEVING_EVIDENCE → ASSESSING → VALIDATING_CITATIONS →
+ *                FINALIZING → DONE
+ */
 import 'dotenv/config';
 import { Worker, type Job } from 'bullmq';
 import type { JobStage } from '@prisma/client';
 import { INVESTIGATION_QUEUE } from './modules/investigation/investigation.queue';
 import * as repo from './modules/investigation/investigation.repository';
+import * as evidenceRepo from './modules/search/evidence.repository';
+import { multiSearch } from './modules/search/serper';
+import { fetchPages } from './modules/search/fetcher';
+import { scoreSource, recencyScore } from './modules/search/sourceQuality';
+import { extractClaims, assessClaim, generateSearchQueries } from './modules/ai/aiClient';
 import { logger } from './common/logging/logger';
 import { env } from './config/env';
 import { prisma } from './database/prisma';
@@ -22,12 +33,18 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
   const { investigationId, jobId } = job.data;
   const startedAt = new Date();
 
-  logger.info({ investigationId, jobId, attempt: job.attemptsMade + 1 }, 'Processing investigation job');
+  logger.info({ investigationId, jobId, attempt: job.attemptsMade + 1 }, 'Processing investigation');
 
   await repo.updateJobStatus(jobId, { status: 'RUNNING', startedAt, stage: 'FETCHING' });
   await repo.updateInvestigationStatus(investigationId, 'PROCESSING');
 
-  // Check for cancellation at each stage
+  const investigation = await prisma.investigation.findUnique({
+    where: { id: investigationId },
+  });
+  if (!investigation) {
+    throw new Error(`Investigation ${investigationId} not found`);
+  }
+
   async function checkCancelled() {
     const j = await repo.findJobById(jobId);
     if (j?.cancelRequested) {
@@ -38,38 +55,235 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
   }
 
   try {
-    // ── Stage: FETCHING ───────────────────────────────────────
-    // M5: fetch and parse URL if inputType=URL
+    // ── Stage 1: FETCHING ─────────────────────────────────────────────────────
+    // If inputType=URL, fetch the article. Otherwise rawInput is already the text.
+    let articleText = investigation.rawInput;
+
+    if (investigation.inputType === 'URL' && investigation.inputUrl) {
+      await advanceStage(jobId, 'FETCHING');
+      const pages = await fetchPages([investigation.inputUrl], 1);
+      if (pages.length > 0 && pages[0] && pages[0].excerpt.length > 100) {
+        articleText = pages[0].excerpt;
+        await prisma.investigation.update({
+          where: { id: investigationId },
+          data: { title: pages[0].title?.slice(0, 500) || null },
+        });
+      }
+    }
+
     await checkCancelled();
+
+    // ── Stage 2: EXTRACTING_CLAIMS ────────────────────────────────────────────
     await advanceStage(jobId, 'EXTRACTING_CLAIMS');
 
-    // ── Stage: EXTRACTING_CLAIMS ──────────────────────────────
-    // M5: call AI service to extract claims from article text
+    const extractResult = await extractClaims(
+      articleText,
+      investigation.reportLanguage,
+      investigationId,
+      investigation.contextNote ?? undefined,
+    );
+
+    // Update investigation title and language from extraction
+    if (!investigation.title) {
+      await prisma.investigation.update({
+        where: { id: investigationId },
+        data: {
+          reportLanguage: extractResult.article_language,
+        },
+      });
+    }
+
+    // Persist extracted claims
+    const claimRecords = await Promise.all(
+      extractResult.claims.map((c) =>
+        prisma.claim.create({
+          data: {
+            investigationId,
+            ordinal: c.ordinal,
+            originalText: c.original_text,
+            normalizedText: c.normalized_text ?? c.original_text,
+            ...(c.category
+              ? { category: c.category as Parameters<typeof prisma.claim.create>[0]['data']['category'] }
+              : {}),
+            language: c.language,
+            ...(c.span_start != null ? { spanStart: c.span_start } : {}),
+            ...(c.span_end != null ? { spanEnd: c.span_end } : {}),
+            ...(c.context_snippet ? { contextSnippet: c.context_snippet } : {}),
+            entities: c.entities,
+            datesMentioned: c.dates_mentioned,
+          },
+        }),
+      ),
+    );
+
+    logger.info({ investigationId, claimCount: claimRecords.length }, 'Claims extracted');
     await checkCancelled();
+
+    // ── Stage 3: SEARCHING ────────────────────────────────────────────────────
     await advanceStage(jobId, 'SEARCHING');
 
-    // ── Stage: SEARCHING ──────────────────────────────────────
-    // M6: build search queries, call Serper API
+    // Generate search queries for each claim and search
+    const claimSearchResults = await Promise.all(
+      claimRecords.map(async (claim, idx) => {
+        const rawClaim = extractResult.claims[idx]!;
+        const queries = await generateSearchQueries(
+          claim.normalizedText,
+          rawClaim.entities,
+          rawClaim.dates_mentioned,
+          env.QUERIES_PER_CLAIM,
+        );
+        const results = await multiSearch(queries, env.MAX_SEARCH_REQUESTS / claimRecords.length);
+        return { claim, results: results.slice(0, env.MAX_SOURCES_PER_CLAIM * 2) };
+      }),
+    );
+
     await checkCancelled();
+
+    // ── Stage 4: RETRIEVING_EVIDENCE ──────────────────────────────────────────
     await advanceStage(jobId, 'RETRIEVING_EVIDENCE');
 
-    // ── Stage: RETRIEVING_EVIDENCE ────────────────────────────
-    // M6: fetch candidate evidence pages
+    // Fetch all unique URLs across claims
+    const allUrls = [...new Set(claimSearchResults.flatMap((c) => c.results.map((r) => r.url)))];
+    const fetchedPages = await fetchPages(allUrls.slice(0, 30), 4);
+    const pageByUrl = new Map(fetchedPages.map((p) => [p.url, p]));
+
     await checkCancelled();
+
+    // ── Stage 5: ASSESSING ────────────────────────────────────────────────────
     await advanceStage(jobId, 'ASSESSING');
 
-    // ── Stage: ASSESSING ──────────────────────────────────────
-    // M7: call AI service to assess each claim against evidence
-    await checkCancelled();
-    await advanceStage(jobId, 'VALIDATING_CITATIONS');
+    for (const { claim, results } of claimSearchResults) {
+      // Build evidence inputs for this claim
+      const evidenceInputs = results
+        .map((r) => {
+          const page = pageByUrl.get(r.url);
+          const excerpt = page?.excerpt ?? r.snippet ?? '';
+          if (excerpt.length < 50) return null;
 
-    // ── Stage: VALIDATING_CITATIONS ───────────────────────────
-    // M7: validate that evidence source URLs still exist and match excerpt
+          const quality = scoreSource(r.publisherDomain, r.position);
+          const recency = recencyScore(page?.publishedAt ?? null);
+          const relevance = quality.finalScore * 0.6 + recency * 0.4;
+
+          return {
+            url: r.url,
+            publisher_domain: r.publisherDomain,
+            source_type: quality.type,
+            published_at: page?.publishedAt ?? null,
+            excerpt: excerpt.slice(0, env.EVIDENCE_CHARS),
+            _relevance: relevance,
+            _quality: quality,
+            _recency: recency,
+            _page: page,
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => (b!._relevance - a!._relevance))
+        .slice(0, env.MAX_SOURCES_PER_CLAIM);
+
+      // Call AI assessment
+      const assessment = await assessClaim(
+        claim.id,
+        claim.normalizedText,
+        evidenceInputs.map((e) => ({
+          url: e!.url,
+          publisher_domain: e!.publisher_domain,
+          source_type: e!.source_type,
+          published_at: e!.published_at,
+          excerpt: e!.excerpt,
+        })),
+        investigation.reportLanguage,
+      );
+
+      // Persist claim assessment
+      const claimAssessment = await prisma.claimAssessment.create({
+        data: {
+          claimId: claim.id,
+          version: 1,
+          label: assessment.label as Parameters<typeof prisma.claimAssessment.create>[0]['data']['label'],
+          evidenceStrength: assessment.computed_strength_label as Parameters<typeof prisma.claimAssessment.create>[0]['data']['evidenceStrength'],
+          sourceQualityScore: assessment.strength_components.source_quality,
+          corroborationScore: assessment.strength_components.corroboration,
+          recencyScore: assessment.strength_components.recency,
+          directnessScore: assessment.strength_components.directness,
+          summary: assessment.summary,
+          reasoning: assessment.reasoning,
+          limitations: assessment.limitations,
+          modelConfidence: assessment.model_reported_confidence,
+        },
+      });
+
+      // Persist evidence records
+      for (const ev of evidenceInputs) {
+        if (!ev) continue;
+        try {
+          const source = await evidenceRepo.upsertEvidenceSource({
+            url: ev.url,
+            publisherDomain: ev.publisher_domain,
+            sourceType: ev.source_type,
+            qualityScore: ev._quality.finalScore,
+            title: ev._page?.title,
+            lastFetchedAt: ev._page?.fetchedAt,
+          });
+
+          await evidenceRepo.createEvidence({
+            claimAssessmentId: claimAssessment.id,
+            evidenceSourceId: source.id,
+            excerpt: ev.excerpt,
+            relevanceScore: ev._relevance,
+            supportDirection: 'NEUTRAL', // AI service determines this in ASSESSING
+            publishedAt: ev.published_at,
+          });
+        } catch (err) {
+          logger.warn({ err, url: ev.url }, 'Failed to persist evidence');
+        }
+      }
+
+      logger.info(
+        { claimId: claim.id, label: assessment.label, evidenceCount: evidenceInputs.length },
+        'Claim assessed',
+      );
+    }
+
     await checkCancelled();
+
+    // ── Stage 6: VALIDATING_CITATIONS ─────────────────────────────────────────
+    await advanceStage(jobId, 'VALIDATING_CITATIONS');
+    // Citation validation: ensure top evidence URLs are still reachable (best-effort)
+    // Full validation implemented in M7; stub here marks stage complete
+
+    await checkCancelled();
+
+    // ── Stage 7: FINALIZING ───────────────────────────────────────────────────
     await advanceStage(jobId, 'FINALIZING');
 
-    // ── Stage: FINALIZING ─────────────────────────────────────
-    // M7: compute overall verdict, generate report text
+    // Compute overall investigation verdict (most severe claim label)
+    const labelPriority: Record<string, number> = {
+      CONTRADICTED: 6,
+      DISPUTED: 5,
+      PARTIALLY_SUPPORTED: 4,
+      INSUFFICIENT_EVIDENCE: 3,
+      NOT_VERIFIABLE: 2,
+      SUPPORTED: 1,
+    };
+
+    const assessments = await prisma.claimAssessment.findMany({
+      where: { claim: { investigationId } },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const dominantLabel = assessments.reduce(
+      (worst, a) => {
+        const p = labelPriority[a.label] ?? 0;
+        return p > (labelPriority[worst] ?? 0) ? a.label : worst;
+      },
+      'INSUFFICIENT_EVIDENCE' as string,
+    );
+
+    await prisma.investigation.update({
+      where: { id: investigationId },
+      data: { overallVerdict: dominantLabel },
+    });
+
     const completedAt = new Date();
     await repo.updateJobStatus(jobId, {
       status: 'SUCCEEDED',
@@ -79,7 +293,16 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
     });
     await repo.updateInvestigationStatus(investigationId, 'COMPLETED', completedAt);
 
-    logger.info({ investigationId, jobId, durationMs: Date.now() - startedAt.getTime() }, 'Investigation completed');
+    logger.info(
+      {
+        investigationId,
+        jobId,
+        verdict: dominantLabel,
+        claimCount: claimRecords.length,
+        durationMs: Date.now() - startedAt.getTime(),
+      },
+      'Investigation completed',
+    );
   } catch (err) {
     if (err instanceof Error && err.message === 'CANCELLED') return;
 
@@ -93,16 +316,15 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
       completedAt: new Date(),
     });
     await repo.updateInvestigationStatus(investigationId, 'FAILED');
-    throw err; // Let BullMQ handle retries
+    throw err;
   }
 }
 
-// ── Worker startup ────────────────────────────────────────────────────────────
+// ── Worker startup ─────────────────────────────────────────────────────────────
 
 async function start() {
   logger.info('Worker starting...');
 
-  // Verify DB connectivity
   try {
     await prisma.$queryRaw`SELECT 1`;
     logger.info('Worker: DB connected');
@@ -118,18 +340,17 @@ async function start() {
   });
 
   worker.on('completed', (job) => {
-    logger.info({ jobId: job.id, investigationId: job.data.investigationId }, 'BullMQ job completed');
+    logger.info({ jobId: job.id, investigationId: job.data.investigationId }, 'Job completed');
   });
 
   worker.on('failed', (job, err) => {
-    logger.error({ jobId: job?.id, err }, 'BullMQ job failed');
+    logger.error({ jobId: job?.id, err }, 'Job failed');
   });
 
   worker.on('error', (err) => {
     logger.error({ err }, 'Worker error');
   });
 
-  // Graceful shutdown
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Worker shutting down');
     await worker.close();

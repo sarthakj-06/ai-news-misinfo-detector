@@ -42,7 +42,8 @@ class Settings(BaseSettings):
         return bool(
             self.gemini_api_key
             and self.gemini_api_key != "PASTE_YOUR_GEMINI_KEY_HERE"
-            and self.gemini_api_key.startswith("AIza")
+            and len(self.gemini_api_key) > 20
+            and not self.gemini_api_key.startswith("PASTE")
         )
 
 
