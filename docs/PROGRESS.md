@@ -177,10 +177,10 @@ vitest web (App.test.tsx):                       Test Files 1 passed (1) | Tests
 | M1 | Server (Vitest+Supertest) | 1 | 3 | **3** | 0 |
 | M1 | Web (Vitest+Testing Library) | 1 | 2 | **2** | 0 |
 | M3 | Server Auth (commit `763b1ce`) | - | 24 | **24** | 0 |
-| M5 | AI Service pytest (commit `e1e55f1`) | - | 9 | **9** | 0 |
+| M5 | AI Service pytest (`test_ai.py` + `test_health.py`) | 2 | 13 | **13** | 0 |
 | M6 | Server Search unit tests | 1 | 7 | **7** | 0 |
-| M7–M13 | Server Reports/SSRF/Citation unit tests | 1 | 4 | **4** | 0 |
-| M8–M12 | Web App render tests | 1 | 2 | **2** | 0 |
+| M7–M13 | Server Reports/SSRF/Citation/Health tests | 2 | 7 | **7** | 0 |
+| M8–M13 | Web App render tests (code-split, 0 warnings) | 1 | 2 | **2** | 0 |
 
 ---
 

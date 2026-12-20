@@ -1,38 +1,37 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { AppShell } from '../components/Layout';
-import {
-  SignInPage,
-  SignUpPage,
-  VerifyEmailPage,
-  ForgotPasswordPage,
-  ResetPasswordPage,
-} from '../pages/AuthPages';
-import {
-  OverviewPage,
-  NewInvestigationPage,
-  InvestigationsListPage,
-} from '../pages/DashboardPages';
-import { InvestigationDetailPage } from '../pages/InvestigationDetailPage';
-import {
-  AnalyticsPage,
-  SourceExplorerPage,
-  LibraryPage,
-  SettingsPage,
-  AdminPage,
-} from '../pages/ExplorerPages';
-import {
-  LandingPage,
-  SharedReportPage,
-  MethodologyPage,
-  PrivacyPage,
-} from '../pages/PublicPages';
+
+const LandingPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.LandingPage })));
+
+const SignInPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.SignInPage })));
+const SignUpPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.SignUpPage })));
+const VerifyEmailPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.VerifyEmailPage })));
+const ForgotPasswordPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.ResetPasswordPage })));
+const OverviewPage = lazy(() => import('../pages/DashboardPages').then((m) => ({ default: m.OverviewPage })));
+const NewInvestigationPage = lazy(() => import('../pages/DashboardPages').then((m) => ({ default: m.NewInvestigationPage })));
+const InvestigationsListPage = lazy(() => import('../pages/DashboardPages').then((m) => ({ default: m.InvestigationsListPage })));
+const InvestigationDetailPage = lazy(() => import('../pages/InvestigationDetailPage').then((m) => ({ default: m.InvestigationDetailPage })));
+const AnalyticsPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.AnalyticsPage })));
+const SourceExplorerPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.SourceExplorerPage })));
+const LibraryPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.LibraryPage })));
+const SettingsPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.SettingsPage })));
+const AdminPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.AdminPage })));
+const SharedReportPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.SharedReportPage })));
+const MethodologyPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.MethodologyPage })));
+const PrivacyPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.PrivacyPage })));
+
+const PageLoader = () => (
+  <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">
+    Loading...
+  </div>
+);
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">Loading...</div>;
-  }
+  if (loading) return <PageLoader />;
   if (!user) return <Navigate to="/auth/signin" replace />;
   return <AppShell>{children}</AppShell>;
 }
@@ -47,31 +46,33 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 export default function App() {
   return (
     <AuthProvider>
-      <Routes>
-        {/* Public */}
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/auth/signup" element={<SignUpPage />} />
-        <Route path="/auth/signin" element={<SignInPage />} />
-        <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
-        <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/share/:token" element={<SharedReportPage />} />
-        <Route path="/methodology" element={<MethodologyPage />} />
-        <Route path="/privacy" element={<PrivacyPage />} />
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          {/* Public */}
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/auth/signup" element={<SignUpPage />} />
+          <Route path="/auth/signin" element={<SignInPage />} />
+          <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/share/:token" element={<SharedReportPage />} />
+          <Route path="/methodology" element={<MethodologyPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
 
-        {/* Authenticated App */}
-        <Route path="/app" element={<ProtectedRoute><OverviewPage /></ProtectedRoute>} />
-        <Route path="/app/new" element={<ProtectedRoute><NewInvestigationPage /></ProtectedRoute>} />
-        <Route path="/app/investigations" element={<ProtectedRoute><InvestigationsListPage /></ProtectedRoute>} />
-        <Route path="/app/investigations/:id" element={<ProtectedRoute><InvestigationDetailPage /></ProtectedRoute>} />
-        <Route path="/app/sources" element={<ProtectedRoute><SourceExplorerPage /></ProtectedRoute>} />
-        <Route path="/app/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
-        <Route path="/app/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
-        <Route path="/app/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-        <Route path="/app/admin" element={<ProtectedRoute><AdminRoute><AdminPage /></AdminRoute></ProtectedRoute>} />
+          {/* Authenticated App */}
+          <Route path="/app" element={<ProtectedRoute><OverviewPage /></ProtectedRoute>} />
+          <Route path="/app/new" element={<ProtectedRoute><NewInvestigationPage /></ProtectedRoute>} />
+          <Route path="/app/investigations" element={<ProtectedRoute><InvestigationsListPage /></ProtectedRoute>} />
+          <Route path="/app/investigations/:id" element={<ProtectedRoute><InvestigationDetailPage /></ProtectedRoute>} />
+          <Route path="/app/sources" element={<ProtectedRoute><SourceExplorerPage /></ProtectedRoute>} />
+          <Route path="/app/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
+          <Route path="/app/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
+          <Route path="/app/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+          <Route path="/app/admin" element={<ProtectedRoute><AdminRoute><AdminPage /></AdminRoute></ProtectedRoute>} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </AuthProvider>
   );
 }

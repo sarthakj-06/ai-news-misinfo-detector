@@ -4,12 +4,37 @@ import { env } from '../../config/env';
 import { logger } from '../../common/logging/logger';
 import { Redis } from 'ioredis';
 
-const redis = new Redis(env.REDIS_URL, { lazyConnect: true, enableOfflineQueue: false });
+const redis = new Redis(env.REDIS_URL, {
+  lazyConnect: true,
+  enableOfflineQueue: false,
+  maxRetriesPerRequest: 0,
+  connectTimeout: 1000,
+  retryStrategy: () => null,
+});
+
+// Prevent unhandled error spam when Redis is temporarily unavailable
+redis.on('error', () => {});
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timeout after ${ms}ms`)), ms);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 async function checkDatabase(): Promise<{ ok: boolean; latencyMs: number }> {
   const start = Date.now();
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    await withTimeout(prisma.$queryRaw`SELECT 1`, 1500);
     return { ok: true, latencyMs: Date.now() - start };
   } catch (err) {
     logger.warn({ err }, 'Health: database check failed');
@@ -20,7 +45,7 @@ async function checkDatabase(): Promise<{ ok: boolean; latencyMs: number }> {
 async function checkRedis(): Promise<{ ok: boolean; latencyMs: number }> {
   const start = Date.now();
   try {
-    await redis.ping();
+    await withTimeout(redis.ping(), 1500);
     return { ok: true, latencyMs: Date.now() - start };
   } catch (err) {
     logger.warn({ err }, 'Health: redis check failed');
@@ -31,8 +56,9 @@ async function checkRedis(): Promise<{ ok: boolean; latencyMs: number }> {
 async function checkAiService(): Promise<{ ok: boolean; latencyMs: number }> {
   const start = Date.now();
   try {
-    const response = await fetch(`${env.AI_SERVICE_URL}/health`, {
-      signal: AbortSignal.timeout(3000),
+    const response = await fetch(`${env.AI_SERVICE_URL}/api/v1/ai/health`, {
+      headers: { Authorization: `Bearer ${env.AI_SERVICE_TOKEN}` },
+      signal: AbortSignal.timeout(1500),
     });
     return { ok: response.ok, latencyMs: Date.now() - start };
   } catch (err) {
