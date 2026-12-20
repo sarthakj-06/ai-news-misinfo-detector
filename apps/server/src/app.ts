@@ -11,6 +11,10 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { healthRouter } from './modules/health/routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { investigationRouter } from './modules/investigation/investigation.routes';
+import { reportsRouter, publicShareRouter } from './modules/reports/reports.routes';
+import { adminRouter } from './modules/admin/admin.routes';
+import { analyticsRouter, sourcesRouter } from './modules/analytics/analytics.routes';
+import { libraryRouter } from './modules/library/library.routes';
 
 export function createApp(): Application {
   const app = express();
@@ -86,6 +90,12 @@ export function createApp(): Application {
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/investigations', investigationRouter);
+  app.use('/api/v1/investigations', reportsRouter);
+  app.use('/api/v1/shares', publicShareRouter);
+  app.use('/api/v1/analytics', analyticsRouter);
+  app.use('/api/v1/sources', sourcesRouter);
+  app.use('/api/v1/library', libraryRouter);
+  app.use('/api/v1/admin', adminRouter);
 
   // ── 404 + error handler ───────────────────────────────────
   app.use(notFoundHandler);

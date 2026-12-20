@@ -6,17 +6,62 @@
  */
 import 'dotenv/config';
 import { Worker, type Job } from 'bullmq';
-import type { JobStage } from '@prisma/client';
+import {
+  AssessmentLabel,
+  ClaimCategory,
+  Directness,
+  EvidenceRelationship,
+  EvidenceStrength,
+  type JobStage,
+} from '@prisma/client';
 import { INVESTIGATION_QUEUE } from './modules/investigation/investigation.queue';
 import * as repo from './modules/investigation/investigation.repository';
 import * as evidenceRepo from './modules/search/evidence.repository';
 import { multiSearch } from './modules/search/serper';
 import { fetchPages } from './modules/search/fetcher';
+import { validateCitations, type CitationCandidate } from './modules/search/citationValidator';
 import { scoreSource, recencyScore } from './modules/search/sourceQuality';
 import { extractClaims, assessClaim, generateSearchQueries } from './modules/ai/aiClient';
 import { logger } from './common/logging/logger';
 import { env } from './config/env';
 import { prisma } from './database/prisma';
+
+const CLAIM_CATEGORIES = new Set<string>(Object.values(ClaimCategory));
+const ASSESSMENT_LABELS = new Set<string>(Object.values(AssessmentLabel));
+const EVIDENCE_STRENGTHS = new Set<string>(Object.values(EvidenceStrength));
+const EVIDENCE_RELATIONSHIPS = new Set<string>(Object.values(EvidenceRelationship));
+const DIRECTNESS_VALUES = new Set<string>(Object.values(Directness));
+
+function toClaimCategory(value: string | undefined): ClaimCategory {
+  if (value && CLAIM_CATEGORIES.has(value)) return value as ClaimCategory;
+  return ClaimCategory.OTHER;
+}
+
+function toAssessmentLabel(value: string | undefined): AssessmentLabel {
+  if (value && ASSESSMENT_LABELS.has(value)) return value as AssessmentLabel;
+  return AssessmentLabel.INSUFFICIENT_EVIDENCE;
+}
+
+function toEvidenceStrength(value: string | undefined): EvidenceStrength {
+  if (value && EVIDENCE_STRENGTHS.has(value)) return value as EvidenceStrength;
+  return EvidenceStrength.LOW;
+}
+
+function toEvidenceRelationship(value: string | undefined): EvidenceRelationship {
+  if (value && EVIDENCE_RELATIONSHIPS.has(value)) return value as EvidenceRelationship;
+  return EvidenceRelationship.CONTEXT;
+}
+
+function toDirectness(value: string | undefined): Directness {
+  if (value && DIRECTNESS_VALUES.has(value)) return value as Directness;
+  return Directness.INDIRECT;
+}
+
+function parsePublishedDate(value: string | null): Date | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
 
 const REDIS_CONNECTION = {
   host: new URL(env.REDIS_URL).hostname,
@@ -83,8 +128,11 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
       investigation.contextNote ?? undefined,
     );
 
-    // Update investigation title and language from extraction
-    if (!investigation.title) {
+    // Update investigation language from extraction when valid
+    if (
+      !investigation.title &&
+      (extractResult.article_language === 'en' || extractResult.article_language === 'hi')
+    ) {
       await prisma.investigation.update({
         where: { id: investigationId },
         data: {
@@ -102,9 +150,7 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
             ordinal: c.ordinal,
             originalText: c.original_text,
             normalizedText: c.normalized_text ?? c.original_text,
-            ...(c.category
-              ? { category: c.category as Parameters<typeof prisma.claim.create>[0]['data']['category'] }
-              : {}),
+            category: toClaimCategory(c.category),
             language: c.language,
             ...(c.span_start != null ? { spanStart: c.span_start } : {}),
             ...(c.span_end != null ? { spanEnd: c.span_end } : {}),
@@ -122,17 +168,23 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
     // ── Stage 3: SEARCHING ────────────────────────────────────────────────────
     await advanceStage(jobId, 'SEARCHING');
 
+    const numResultsPerQuery =
+      claimRecords.length > 0
+        ? Math.max(1, Math.floor(env.MAX_SEARCH_REQUESTS / claimRecords.length))
+        : 1;
+
     // Generate search queries for each claim and search
     const claimSearchResults = await Promise.all(
       claimRecords.map(async (claim, idx) => {
         const rawClaim = extractResult.claims[idx]!;
+        const claimText = claim.normalizedText ?? claim.originalText;
         const queries = await generateSearchQueries(
-          claim.normalizedText,
+          claimText,
           rawClaim.entities,
           rawClaim.dates_mentioned,
           env.QUERIES_PER_CLAIM,
         );
-        const results = await multiSearch(queries, env.MAX_SEARCH_REQUESTS / claimRecords.length);
+        const results = await multiSearch(queries, numResultsPerQuery);
         return { claim, results: results.slice(0, env.MAX_SOURCES_PER_CLAIM * 2) };
       }),
     );
@@ -151,6 +203,7 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
 
     // ── Stage 5: ASSESSING ────────────────────────────────────────────────────
     await advanceStage(jobId, 'ASSESSING');
+    const citationCandidates: CitationCandidate[] = [];
 
     for (const { claim, results } of claimSearchResults) {
       // Build evidence inputs for this claim
@@ -170,76 +223,111 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
             source_type: quality.type,
             published_at: page?.publishedAt ?? null,
             excerpt: excerpt.slice(0, env.EVIDENCE_CHARS),
+            snippet: r.snippet,
             _relevance: relevance,
             _quality: quality,
             _recency: recency,
             _page: page,
           };
         })
-        .filter(Boolean)
-        .sort((a, b) => (b!._relevance - a!._relevance))
+        .filter((item): item is NonNullable<typeof item> => item !== null)
+        .sort((a, b) => b._relevance - a._relevance)
         .slice(0, env.MAX_SOURCES_PER_CLAIM);
+
+      const claimText = claim.normalizedText ?? claim.originalText;
 
       // Call AI assessment
       const assessment = await assessClaim(
         claim.id,
-        claim.normalizedText,
+        claimText,
         evidenceInputs.map((e) => ({
-          url: e!.url,
-          publisher_domain: e!.publisher_domain,
-          source_type: e!.source_type,
-          published_at: e!.published_at,
-          excerpt: e!.excerpt,
+          url: e.url,
+          publisher_domain: e.publisher_domain,
+          source_type: e.source_type,
+          published_at: e.published_at,
+          excerpt: e.excerpt,
         })),
         investigation.reportLanguage,
       );
 
       // Persist claim assessment
+      const label = toAssessmentLabel(assessment.label);
+      const evidenceStrength = toEvidenceStrength(assessment.computed_strength_label);
+
       const claimAssessment = await prisma.claimAssessment.create({
         data: {
           claimId: claim.id,
           version: 1,
-          label: assessment.label as Parameters<typeof prisma.claimAssessment.create>[0]['data']['label'],
-          evidenceStrength: assessment.computed_strength_label as Parameters<typeof prisma.claimAssessment.create>[0]['data']['evidenceStrength'],
-          sourceQualityScore: assessment.strength_components.source_quality,
-          corroborationScore: assessment.strength_components.corroboration,
-          recencyScore: assessment.strength_components.recency,
-          directnessScore: assessment.strength_components.directness,
+          label,
+          evidenceStrength,
+          strengthComponents: {
+            source_quality: assessment.strength_components.source_quality,
+            corroboration: assessment.strength_components.corroboration,
+            recency: assessment.strength_components.recency,
+            directness: assessment.strength_components.directness,
+          },
           summary: assessment.summary,
           reasoning: assessment.reasoning,
           limitations: assessment.limitations,
-          modelConfidence: assessment.model_reported_confidence,
+          modelReportedConfidence: assessment.model_reported_confidence,
+          language: investigation.reportLanguage,
+          jobId,
         },
       });
 
+      await prisma.claim.update({
+        where: { id: claim.id },
+        data: { status: 'ASSESSED' },
+      });
+
+      // Index AI-assessed per-evidence relationship & directness by URL
+      const perEvidence = new Map(
+        (assessment.evidence_assessments ?? []).map((item) => [item.url, item]),
+      );
+
       // Persist evidence records
       for (const ev of evidenceInputs) {
-        if (!ev) continue;
         try {
-          const source = await evidenceRepo.upsertEvidenceSource({
+          const fetchStatus =
+            ev._page && ev._page.excerpt.length >= 50 ? 'RETRIEVED' : 'SNIPPET_ONLY';
+          const source = await evidenceRepo.upsertEvidenceSource(investigationId, {
             url: ev.url,
             publisherDomain: ev.publisher_domain,
-            sourceType: ev.source_type,
-            qualityScore: ev._quality.finalScore,
-            title: ev._page?.title,
-            lastFetchedAt: ev._page?.fetchedAt,
+            sourceType: ev._quality.type,
+            contentExcerpt: ev.excerpt,
+            fetchStatus,
+            title: ev._page?.title ?? null,
+            publishedAt: parsePublishedDate(ev.published_at),
+            ...(ev._page?.fetchedAt ? { lastFetchedAt: ev._page.fetchedAt } : {}),
+            ...(ev.snippet ? { snippet: ev.snippet } : {}),
           });
 
-          await evidenceRepo.createEvidence({
-            claimAssessmentId: claimAssessment.id,
+          const assessedEv = perEvidence.get(ev.url);
+          const relationship = toEvidenceRelationship(assessedEv?.relationship);
+          const directness = toDirectness(assessedEv?.directness);
+          const relevanceNote =
+            assessedEv?.relevance_note?.trim() ||
+            `Retrieved from ${ev.publisher_domain} (quality ${ev._quality.finalScore.toFixed(2)}, recency ${ev._recency.toFixed(2)})`;
+
+          await evidenceRepo.createClaimEvidence({
+            claimId: claim.id,
+            assessmentId: claimAssessment.id,
             evidenceSourceId: source.id,
-            excerpt: ev.excerpt,
+            relationship,
+            directness,
             relevanceScore: ev._relevance,
-            supportDirection: 'NEUTRAL', // AI service determines this in ASSESSING
-            publishedAt: ev.published_at,
+            excerpt: ev.excerpt,
+            relevanceNote,
           });
+
+          citationCandidates.push({ url: ev.url, excerpt: ev.excerpt, fetchStatus });
         } catch (err) {
           logger.warn({ err, url: ev.url }, 'Failed to persist evidence');
         }
       }
 
       logger.info(
-        { claimId: claim.id, label: assessment.label, evidenceCount: evidenceInputs.length },
+        { claimId: claim.id, label, evidenceCount: evidenceInputs.length },
         'Claim assessed',
       );
     }
@@ -248,8 +336,30 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
 
     // ── Stage 6: VALIDATING_CITATIONS ─────────────────────────────────────────
     await advanceStage(jobId, 'VALIDATING_CITATIONS');
-    // Citation validation: ensure top evidence URLs are still reachable (best-effort)
-    // Full validation implemented in M7; stub here marks stage complete
+    const citationResult = await validateCitations(citationCandidates, {
+      checkReachability: false,
+    });
+    logger.info(
+      {
+        investigationId,
+        citationsTotal: citationResult.total,
+        citationsValid: citationResult.valid,
+        warningCount: citationResult.warnings.length,
+      },
+      'Citations validated',
+    );
+    await prisma.investigationJob.update({
+      where: { id: jobId },
+      data: {
+        stageLog: [
+          {
+            stage: 'VALIDATING_CITATIONS',
+            at: new Date().toISOString(),
+            ...citationResult,
+          },
+        ],
+      },
+    });
 
     await checkCancelled();
 
@@ -281,7 +391,7 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
 
     await prisma.investigation.update({
       where: { id: investigationId },
-      data: { overallVerdict: dominantLabel },
+      data: { currentVersion: 1 },
     });
 
     const completedAt = new Date();

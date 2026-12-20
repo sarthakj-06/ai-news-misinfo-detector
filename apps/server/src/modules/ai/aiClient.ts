@@ -72,6 +72,13 @@ export interface StrengthComponents {
   directness: number;
 }
 
+export interface EvidenceAssessmentItem {
+  url: string;
+  relationship: 'SUPPORTS' | 'CONTRADICTS' | 'CONTEXT';
+  directness: 'DIRECT' | 'INDIRECT';
+  relevance_note?: string;
+}
+
 export interface AssessClaimResult {
   claim_id: string;
   label: string;
@@ -81,6 +88,7 @@ export interface AssessClaimResult {
   summary: string;
   reasoning: string[];
   limitations: string[];
+  evidence_assessments?: EvidenceAssessmentItem[];
   model_reported_confidence: number | null;
   mock_mode: boolean;
 }
@@ -133,4 +141,33 @@ export async function generateSearchQueries(
     num_queries: numQueries,
   });
   return result.queries;
+}
+
+export interface AskAssistantResult {
+  answer: string;
+  citations: string[];
+  mock_mode: boolean;
+}
+
+export async function askAssistant(
+  question: string,
+  context: string,
+  language = 'en',
+): Promise<AskAssistantResult> {
+  try {
+    return await aiPost<AskAssistantResult>('/api/v1/ai/ask', {
+      question,
+      context,
+      language,
+    }, 30_000);
+  } catch {
+    return {
+      answer:
+        language === 'hi'
+          ? 'सहायक सेवा अभी उपलब्ध नहीं है। कृपया प्राप्त साक्ष्यों की सीधे समीक्षा करें।'
+          : 'The AI assistant endpoint is unavailable right now. Please review the retrieved evidence excerpts directly.',
+      citations: [],
+      mock_mode: true,
+    };
+  }
 }

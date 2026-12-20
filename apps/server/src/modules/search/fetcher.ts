@@ -6,6 +6,7 @@ import { JSDOM } from 'jsdom';
 import { Readability } from '@mozilla/readability';
 import { env } from '../../config/env';
 import { logger } from '../../common/logging/logger';
+import { assertSafeUrl } from './ssrf';
 
 export interface FetchedPage {
   url: string;
@@ -22,6 +23,35 @@ export interface FetchedPage {
 
 const FETCH_TIMEOUT_MS = 12_000;
 const MIN_CONTENT_LENGTH = 200;
+const MAX_REDIRECTS = 3;
+
+async function safeFetchWithRedirects(url: string): Promise<Response> {
+  let currentUrl = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    await assertSafeUrl(currentUrl);
+    const response = await fetch(currentUrl, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers: {
+        'User-Agent': 'Verity-Bot/1.0 (fact-checking; +https://verity-ai.local)',
+        Accept: 'text/html,application/xhtml+xml',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location || hop === MAX_REDIRECTS) {
+        throw new Error('Too many redirects or missing Location header');
+      }
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+
+    return response;
+  }
+  throw new Error('Exceeded max redirects');
+}
 
 /** Heuristic paywalled-content detection */
 function detectPaywall(html: string, textLength: number): boolean {
@@ -70,14 +100,7 @@ export async function fetchPage(url: string): Promise<FetchedPage | null> {
   if (skipExts.test(url)) return null;
 
   try {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: {
-        'User-Agent': 'Verity-Bot/1.0 (fact-checking; +https://verity-ai.local)',
-        Accept: 'text/html,application/xhtml+xml',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-    });
+    const response = await safeFetchWithRedirects(url);
 
     const httpStatus = response.status;
 

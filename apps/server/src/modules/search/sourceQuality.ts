@@ -2,26 +2,18 @@
  * Source quality scoring per methodology.md:
  * Source type × tier × position bonus → quality score [0, 1]
  *
- * Source types: ACADEMIC | NEWS_MAINSTREAM | NEWS_LOCAL |
- *               GOV_OFFICIAL | NGO | THINK_TANK | WIKI | SOCIAL | OTHER
+ * Uses Prisma's canonical SourceType enum:
+ *   ACADEMIC | GOVERNMENT | NEWS | FACT_CHECK | ORGANIZATION |
+ *   REFERENCE | SOCIAL | OTHER
  *
- * Tier 1 (0.85-1.0): Peer-reviewed, primary gov sources, major wire services
- * Tier 2 (0.60-0.84): Mainstream news, established NGOs
- * Tier 3 (0.30-0.59): Local news, blogs with editorial standards
- * Tier 4 (0.00-0.29): Social media, UGC, unknown
+ * Tier 1 (0.85-1.0): Peer-reviewed, primary gov sources, major wire services, IFCN fact-checkers
+ * Tier 2 (0.60-0.84): Mainstream news, established NGOs/orgs, reference
+ * Tier 3 (0.30-0.59): Other / unknown editorial sites
+ * Tier 4 (0.00-0.29): Social media, UGC
  */
+import type { SourceType } from '@prisma/client';
 
-export type SourceType =
-  | 'ACADEMIC'
-  | 'NEWS_MAINSTREAM'
-  | 'NEWS_LOCAL'
-  | 'GOV_OFFICIAL'
-  | 'NGO'
-  | 'THINK_TANK'
-  | 'WIKI'
-  | 'SOCIAL'
-  | 'BLOG'
-  | 'OTHER';
+export type { SourceType };
 
 interface DomainEntry {
   type: SourceType;
@@ -46,51 +38,51 @@ const DOMAIN_REGISTRY: Record<string, DomainEntry> = {
   'researchgate.net': { type: 'ACADEMIC', score: 0.78 },
 
   // Government / official
-  'who.int': { type: 'GOV_OFFICIAL', score: 0.95 },
-  'cdc.gov': { type: 'GOV_OFFICIAL', score: 0.95 },
-  'nih.gov': { type: 'GOV_OFFICIAL', score: 0.96 },
-  'fda.gov': { type: 'GOV_OFFICIAL', score: 0.95 },
-  'gov.uk': { type: 'GOV_OFFICIAL', score: 0.93 },
-  'europa.eu': { type: 'GOV_OFFICIAL', score: 0.92 },
-  'ecdc.europa.eu': { type: 'GOV_OFFICIAL', score: 0.94 },
-  'mohfw.gov.in': { type: 'GOV_OFFICIAL', score: 0.88 },
-  'icmr.gov.in': { type: 'GOV_OFFICIAL', score: 0.88 },
-  'pib.gov.in': { type: 'GOV_OFFICIAL', score: 0.85 },
-  'data.gov': { type: 'GOV_OFFICIAL', score: 0.90 },
+  'who.int': { type: 'GOVERNMENT', score: 0.95 },
+  'cdc.gov': { type: 'GOVERNMENT', score: 0.95 },
+  'nih.gov': { type: 'GOVERNMENT', score: 0.96 },
+  'fda.gov': { type: 'GOVERNMENT', score: 0.95 },
+  'gov.uk': { type: 'GOVERNMENT', score: 0.93 },
+  'europa.eu': { type: 'GOVERNMENT', score: 0.92 },
+  'ecdc.europa.eu': { type: 'GOVERNMENT', score: 0.94 },
+  'mohfw.gov.in': { type: 'GOVERNMENT', score: 0.88 },
+  'icmr.gov.in': { type: 'GOVERNMENT', score: 0.88 },
+  'pib.gov.in': { type: 'GOVERNMENT', score: 0.85 },
+  'data.gov': { type: 'GOVERNMENT', score: 0.90 },
 
   // Wire / mainstream news
-  'reuters.com': { type: 'NEWS_MAINSTREAM', score: 0.92 },
-  'apnews.com': { type: 'NEWS_MAINSTREAM', score: 0.92 },
-  'bbc.com': { type: 'NEWS_MAINSTREAM', score: 0.88 },
-  'bbc.co.uk': { type: 'NEWS_MAINSTREAM', score: 0.88 },
-  'theguardian.com': { type: 'NEWS_MAINSTREAM', score: 0.85 },
-  'nytimes.com': { type: 'NEWS_MAINSTREAM', score: 0.85 },
-  'washingtonpost.com': { type: 'NEWS_MAINSTREAM', score: 0.84 },
-  'wsj.com': { type: 'NEWS_MAINSTREAM', score: 0.85 },
-  'economist.com': { type: 'NEWS_MAINSTREAM', score: 0.87 },
-  'ft.com': { type: 'NEWS_MAINSTREAM', score: 0.86 },
-  'bloomberg.com': { type: 'NEWS_MAINSTREAM', score: 0.86 },
-  'thehindu.com': { type: 'NEWS_MAINSTREAM', score: 0.82 },
-  'hindustantimes.com': { type: 'NEWS_MAINSTREAM', score: 0.78 },
-  'indianexpress.com': { type: 'NEWS_MAINSTREAM', score: 0.80 },
-  'ndtv.com': { type: 'NEWS_MAINSTREAM', score: 0.78 },
-  'scroll.in': { type: 'NEWS_MAINSTREAM', score: 0.79 },
-  'thewire.in': { type: 'NEWS_MAINSTREAM', score: 0.76 },
-  'aljazeera.com': { type: 'NEWS_MAINSTREAM', score: 0.80 },
+  'reuters.com': { type: 'NEWS', score: 0.92 },
+  'apnews.com': { type: 'NEWS', score: 0.92 },
+  'bbc.com': { type: 'NEWS', score: 0.88 },
+  'bbc.co.uk': { type: 'NEWS', score: 0.88 },
+  'theguardian.com': { type: 'NEWS', score: 0.85 },
+  'nytimes.com': { type: 'NEWS', score: 0.85 },
+  'washingtonpost.com': { type: 'NEWS', score: 0.84 },
+  'wsj.com': { type: 'NEWS', score: 0.85 },
+  'economist.com': { type: 'NEWS', score: 0.87 },
+  'ft.com': { type: 'NEWS', score: 0.86 },
+  'bloomberg.com': { type: 'NEWS', score: 0.86 },
+  'thehindu.com': { type: 'NEWS', score: 0.82 },
+  'hindustantimes.com': { type: 'NEWS', score: 0.78 },
+  'indianexpress.com': { type: 'NEWS', score: 0.80 },
+  'ndtv.com': { type: 'NEWS', score: 0.78 },
+  'scroll.in': { type: 'NEWS', score: 0.79 },
+  'thewire.in': { type: 'NEWS', score: 0.76 },
+  'aljazeera.com': { type: 'NEWS', score: 0.80 },
 
   // Fact-checkers
-  'factcheck.org': { type: 'NGO', score: 0.94 },
-  'politifact.com': { type: 'NGO', score: 0.91 },
-  'snopes.com': { type: 'NGO', score: 0.88 },
-  'fullfact.org': { type: 'NGO', score: 0.90 },
-  'altnews.in': { type: 'NGO', score: 0.88 },
-  'boomlive.in': { type: 'NGO', score: 0.87 },
-  'vishvasnews.com': { type: 'NGO', score: 0.83 },
+  'factcheck.org': { type: 'FACT_CHECK', score: 0.94 },
+  'politifact.com': { type: 'FACT_CHECK', score: 0.91 },
+  'snopes.com': { type: 'FACT_CHECK', score: 0.88 },
+  'fullfact.org': { type: 'FACT_CHECK', score: 0.90 },
+  'altnews.in': { type: 'FACT_CHECK', score: 0.88 },
+  'boomlive.in': { type: 'FACT_CHECK', score: 0.87 },
+  'vishvasnews.com': { type: 'FACT_CHECK', score: 0.83 },
 
   // Reference
-  'en.wikipedia.org': { type: 'WIKI', score: 0.70 },
-  'hi.wikipedia.org': { type: 'WIKI', score: 0.68 },
-  'britannica.com': { type: 'OTHER', score: 0.82 },
+  'en.wikipedia.org': { type: 'REFERENCE', score: 0.70 },
+  'hi.wikipedia.org': { type: 'REFERENCE', score: 0.68 },
+  'britannica.com': { type: 'REFERENCE', score: 0.82 },
 
   // Social (low)
   'twitter.com': { type: 'SOCIAL', score: 0.20 },
@@ -104,16 +96,16 @@ const DOMAIN_REGISTRY: Record<string, DomainEntry> = {
   'telegram.org': { type: 'SOCIAL', score: 0.08 },
 };
 
-/** TLD-based heuristics for .gov, .edu, .ac domains */
+/** TLD-based heuristics for .gov, .edu, .ac, .org domains */
 function heuristicScore(domain: string): DomainEntry {
   if (domain.endsWith('.gov') || domain.endsWith('.gov.in') || domain.endsWith('.gc.ca')) {
-    return { type: 'GOV_OFFICIAL', score: 0.85 };
+    return { type: 'GOVERNMENT', score: 0.85 };
   }
   if (domain.endsWith('.edu') || domain.endsWith('.ac.uk') || domain.endsWith('.ac.in')) {
     return { type: 'ACADEMIC', score: 0.80 };
   }
   if (domain.endsWith('.org')) {
-    return { type: 'NGO', score: 0.60 };
+    return { type: 'ORGANIZATION', score: 0.60 };
   }
   return { type: 'OTHER', score: 0.35 };
 }

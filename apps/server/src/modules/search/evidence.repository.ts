@@ -1,6 +1,13 @@
 import crypto from 'crypto';
 import { prisma } from '../../database/prisma';
-import type { EvidenceSource, ClaimEvidence, Prisma } from '@prisma/client';
+import type {
+  EvidenceSource,
+  ClaimEvidence,
+  SourceType,
+  EvidenceRelationship,
+  Directness,
+  FetchStatus,
+} from '@prisma/client';
 
 // ── Evidence Source ────────────────────────────────────────────────────────────
 
@@ -24,9 +31,10 @@ export async function upsertEvidenceSource(
   data: {
     url: string;
     publisherDomain: string;
-    sourceType: string;
+    sourceType: SourceType;
     title?: string | null;
     contentExcerpt: string;
+    fetchStatus?: FetchStatus;
     publishedAt?: Date | null;
     lastFetchedAt?: Date;
     snippet?: string;
@@ -40,6 +48,7 @@ export async function upsertEvidenceSource(
     update: {
       retrievedAt: data.lastFetchedAt ?? new Date(),
       ...(data.title ? { title: data.title } : {}),
+      ...(data.fetchStatus ? { fetchStatus: data.fetchStatus } : {}),
       contentExcerpt: data.contentExcerpt,
     },
     create: {
@@ -49,9 +58,10 @@ export async function upsertEvidenceSource(
       canonicalUrlHash: hash,
       title: data.title ?? null,
       publisherDomain: data.publisherDomain,
-      sourceType: data.sourceType as Prisma.EvidenceSourceCreateInput['sourceType'],
+      sourceType: data.sourceType,
       contentExcerpt: data.contentExcerpt,
       retrievedAt: data.lastFetchedAt ?? new Date(),
+      ...(data.fetchStatus ? { fetchStatus: data.fetchStatus } : {}),
       ...(data.publishedAt ? { publishedAt: data.publishedAt } : {}),
       ...(data.snippet ? { snippet: data.snippet } : {}),
     },
@@ -64,7 +74,8 @@ export async function createClaimEvidence(data: {
   claimId: string;
   assessmentId?: string;
   evidenceSourceId: string;
-  relationship: string;
+  relationship: EvidenceRelationship;
+  directness?: Directness;
   relevanceScore: number;
   excerpt: string;
   relevanceNote: string;
@@ -75,7 +86,8 @@ export async function createClaimEvidence(data: {
       claimId: data.claimId,
       ...(data.assessmentId ? { assessmentId: data.assessmentId } : {}),
       evidenceSourceId: data.evidenceSourceId,
-      relationship: data.relationship as Prisma.ClaimEvidenceCreateInput['relationship'],
+      relationship: data.relationship,
+      ...(data.directness ? { directness: data.directness } : {}),
       relevanceScore: data.relevanceScore,
       excerpt: data.excerpt,
       relevanceNote: data.relevanceNote,

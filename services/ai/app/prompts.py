@@ -79,6 +79,14 @@ ASSESSMENT_SCHEMA = """
   "summary": "2-3 sentence plain language verdict (in requested language)",
   "reasoning": ["reason 1", "reason 2"],
   "limitations": ["limitation 1"],
+  "evidence_assessments": [
+    {
+      "url": "exact URL from evidence list",
+      "relationship": "SUPPORTS|CONTRADICTS|CONTEXT",
+      "directness": "DIRECT|INDIRECT",
+      "relevance_note": "brief explanation of how this source relates to the claim"
+    }
+  ],
   "model_reported_confidence": 0.75
 }
 """

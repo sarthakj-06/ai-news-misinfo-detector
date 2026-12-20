@@ -1,0 +1,335 @@
+import { useState, type FormEvent } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { Download, Share2, Bookmark, ExternalLink, Send, ArrowLeft } from 'lucide-react';
+import { api } from '../lib/api';
+import { LabelBadge, RelationshipBadge, StatusBadge, StrengthBadge } from '../components/Badges';
+
+const STAGES = [
+  'QUEUED',
+  'FETCHING',
+  'EXTRACTING_CLAIMS',
+  'SEARCHING',
+  'RETRIEVING_EVIDENCE',
+  'ASSESSING',
+  'VALIDATING_CITATIONS',
+  'FINALIZING',
+  'DONE',
+];
+
+interface InvestigationDetail {
+  id: string;
+  title: string | null;
+  inputType: string;
+  inputUrl: string | null;
+  rawInput: string;
+  reportLanguage: string;
+  status: string;
+  createdAt: string;
+  completedAt: string | null;
+  jobs: Array<{ status: string; stage: string; errorMessage: string | null }>;
+  claims: Array<{
+    id: string;
+    ordinal: number;
+    originalText: string;
+    category: string;
+    status: string;
+    assessments: Array<{
+      id: string;
+      label: string;
+      evidenceStrength: string;
+      strengthComponents: Record<string, number>;
+      summary: string;
+      reasoning: string[];
+      limitations: string[];
+      evidence: Array<{
+        id: string;
+        relationship: string;
+        directness: string;
+        relevanceScore: number;
+        excerpt: string;
+        relevanceNote: string;
+        evidenceSource: {
+          url: string;
+          title: string | null;
+          publisherDomain: string;
+          sourceType: string;
+          fetchStatus: string;
+        };
+      }>;
+    }>;
+  }>;
+}
+
+export function InvestigationDetailPage() {
+  const { id = '' } = useParams();
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [question, setQuestion] = useState('');
+  const [qaHistory, setQaHistory] = useState<Array<{ q: string; a: string }>>([]);
+  const [asking, setAsking] = useState(false);
+
+  const { data: inv, isLoading } = useQuery({
+    queryKey: ['investigation', id],
+    queryFn: async () => {
+      const res = await api.get<{ data: InvestigationDetail }>(`/investigations/${id}`);
+      return res.data.data;
+    },
+    refetchInterval: (query) => {
+      const s = query.state.data?.status;
+      return s === 'QUEUED' || s === 'PROCESSING' ? 3000 : false;
+    },
+  });
+
+  const handleDownloadMd = async () => {
+    try {
+      const res = await api.get<string>(`/investigations/${id}/report/markdown`, { responseType: 'text' });
+      const blob = new Blob([res.data], { type: 'text/markdown' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `verity-report-${id}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Failed to export report');
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      const res = await api.post<{ data: { path: string } }>(`/investigations/${id}/share`, {
+        expiresInDays: 30,
+        includeEvidence: true,
+      });
+      const full = `${window.location.origin}${res.data.data.path}`;
+      setShareUrl(full);
+      await navigator.clipboard?.writeText(full).catch(() => {});
+      toast.success('Share link created & copied!');
+    } catch {
+      toast.error('Failed to create share link');
+    }
+  };
+
+  const handleBookmark = async () => {
+    try {
+      await api.post('/library/bookmarks', { targetType: 'INVESTIGATION', targetId: id });
+      toast.success('Saved to Research Library');
+    } catch {
+      toast.error('Could not bookmark');
+    }
+  };
+
+  const handleCancel = async () => {
+    await api.post(`/investigations/${id}/cancel`);
+    toast.success('Cancellation requested');
+    void queryClient.invalidateQueries({ queryKey: ['investigation', id] });
+  };
+
+  const handleAsk = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!question.trim()) return;
+    setAsking(true);
+    try {
+      const q = question.trim();
+      const res = await api.post<{ data: { answer: string } }>(`/investigations/${id}/ask`, { question: q });
+      setQaHistory((prev) => [...prev, { q, a: res.data.data.answer }]);
+      setQuestion('');
+    } catch {
+      toast.error('Assistant request failed');
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  if (isLoading) return <div className="p-8 text-sm text-muted-foreground">{t('app.loading')}</div>;
+  if (!inv) return <div className="p-8 text-sm text-muted-foreground">Investigation not found.</div>;
+
+  const latestJob = inv.jobs[0];
+  const stageIdx = latestJob ? Math.max(0, STAGES.indexOf(latestJob.stage)) : 0;
+  const pct = Math.round(((stageIdx + 1) / STAGES.length) * 100);
+
+  return (
+    <div className="space-y-6">
+      <Link to="/app/investigations" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="w-3.5 h-3.5" /> {t('app.back')}
+      </Link>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1 max-w-2xl">
+          <div className="flex items-center gap-2 flex-wrap">
+            <StatusBadge status={inv.status} />
+            <span className="text-xs text-muted-foreground">{t(`investigation.inputType.${inv.inputType}`, inv.inputType)} · {inv.reportLanguage.toUpperCase()}</span>
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight">{inv.title || `Investigation ${inv.id.slice(0, 8)}`}</h1>
+          {inv.inputUrl && (
+            <a href={inv.inputUrl} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline inline-flex items-center gap-1">
+              {inv.inputUrl} <ExternalLink className="w-3 h-3" />
+            </a>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {(inv.status === 'QUEUED' || inv.status === 'PROCESSING') && (
+            <button onClick={() => void handleCancel()} className="px-3 py-1.5 rounded-lg border border-red-200 text-red-700 text-xs font-medium hover:bg-red-50">
+              {t('app.cancel')}
+            </button>
+          )}
+          <button onClick={() => void handleBookmark()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted">
+            <Bookmark className="w-3.5 h-3.5" /> Save
+          </button>
+          <button onClick={() => void handleDownloadMd()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted">
+            <Download className="w-3.5 h-3.5" /> Markdown
+          </button>
+          <button onClick={() => void handleShare()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90">
+            <Share2 className="w-3.5 h-3.5" /> {t('app.share')}
+          </button>
+        </div>
+      </div>
+
+      {shareUrl && (
+        <div className="bg-accent/50 border border-border rounded-lg p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+          <span>Public read-only link: <a href={shareUrl} target="_blank" rel="noreferrer" className="text-primary underline">{shareUrl}</a></span>
+        </div>
+      )}
+
+      {(inv.status === 'QUEUED' || inv.status === 'PROCESSING') && latestJob && (
+        <div className="bg-card border border-border rounded-xl p-5 space-y-2">
+          <div className="flex justify-between text-xs font-medium">
+            <span>{t(`investigation.stage.${latestJob.stage}`, latestJob.stage)}</span>
+            <span>{pct}%</span>
+          </div>
+          <div className="h-2 bg-muted rounded-full overflow-hidden">
+            <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+      )}
+
+      {inv.status === 'FAILED' && latestJob?.errorMessage && (
+        <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm">
+          {latestJob.errorMessage}
+        </div>
+      )}
+
+      <div className="space-y-4">
+        {inv.claims.map((claim) => {
+          const assessment = claim.assessments[0];
+          const comp = assessment?.strengthComponents ?? {};
+          return (
+            <section key={claim.id} className="bg-card border border-border rounded-xl p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1 flex-1 min-w-0">
+                  <p className="text-xs font-medium text-muted-foreground">Claim {claim.ordinal} · {claim.category}</p>
+                  <p className="font-medium text-foreground">{claim.originalText}</p>
+                </div>
+                {assessment && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <LabelBadge label={assessment.label} />
+                    <StrengthBadge strength={assessment.evidenceStrength} />
+                  </div>
+                )}
+              </div>
+
+              {assessment && (
+                <>
+                  <p className="text-sm text-foreground/90 leading-relaxed">{assessment.summary}</p>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                    {(['source_quality', 'corroboration', 'recency', 'directness'] as const).map((k) => {
+                      const val = Math.round((Number(comp[k] ?? 0)) * 100);
+                      return (
+                        <div key={k} className="space-y-1">
+                          <div className="flex justify-between text-[11px] text-muted-foreground">
+                            <span className="capitalize">{k.replace('_', ' ')}</span>
+                            <span>{val}%</span>
+                          </div>
+                          <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                            <div className="h-full bg-primary/80" style={{ width: `${val}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {Array.isArray(assessment.reasoning) && assessment.reasoning.length > 0 && (
+                    <div className="text-xs space-y-1">
+                      <p className="font-semibold text-foreground">Reasoning</p>
+                      <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
+                        {assessment.reasoning.map((r, i) => <li key={i}>{r}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  {Array.isArray(assessment.limitations) && assessment.limitations.length > 0 && (
+                    <div className="text-xs space-y-1">
+                      <p className="font-semibold text-amber-700">Limitations</p>
+                      <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
+                        {assessment.limitations.map((l, i) => <li key={i}>{l}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  {assessment.evidence.length > 0 && (
+                    <div className="space-y-2 pt-2 border-t border-border">
+                      <p className="text-xs font-semibold">Evidence ({assessment.evidence.length})</p>
+                      <div className="grid gap-2">
+                        {assessment.evidence.map((ev) => (
+                          <div key={ev.id} className="border border-border rounded-lg p-3 text-xs space-y-1.5 bg-background/50">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <a href={ev.evidenceSource.url} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline inline-flex items-center gap-1">
+                                {ev.evidenceSource.title || ev.evidenceSource.publisherDomain}
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                              <div className="flex items-center gap-1.5">
+                                <RelationshipBadge relationship={ev.relationship} />
+                                <span className="px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{ev.evidenceSource.sourceType}</span>
+                              </div>
+                            </div>
+                            <p className="text-muted-foreground line-clamp-3">{ev.excerpt}</p>
+                            <p className="text-[11px] text-muted-foreground/80">{ev.relevanceNote}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          );
+        })}
+      </div>
+
+      {inv.claims.length > 0 && (
+        <section className="bg-card border border-border rounded-xl p-5 space-y-4">
+          <h2 className="font-semibold text-sm">Ask about this investigation</h2>
+          <div className="space-y-3">
+            {qaHistory.map((item, i) => (
+              <div key={i} className="space-y-1 text-sm">
+                <p className="font-medium">Q: {item.q}</p>
+                <p className="text-muted-foreground bg-muted/40 p-3 rounded-lg">{item.a}</p>
+              </div>
+            ))}
+          </div>
+          <form onSubmit={(e) => void handleAsk(e)} className="flex gap-2">
+            <input
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="Ask a follow-up question grounded in these sources..."
+              className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
+            />
+            <button
+              type="submit"
+              disabled={asking}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium disabled:opacity-60"
+            >
+              <Send className="w-3.5 h-3.5" /> Ask
+            </button>
+          </form>
+        </section>
+      )}
+    </div>
+  );
+}

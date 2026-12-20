@@ -62,6 +62,13 @@ class StrengthComponents(BaseModel):
         return "LOW"
 
 
+class EvidenceAssessmentOut(BaseModel):
+    url: str
+    relationship: str = "CONTEXT"
+    directness: str = "INDIRECT"
+    relevance_note: str = ""
+
+
 class AssessClaimResponse(BaseModel):
     claim_id: str
     label: str
@@ -71,7 +78,20 @@ class AssessClaimResponse(BaseModel):
     summary: str
     reasoning: list[str]
     limitations: list[str]
+    evidence_assessments: list[EvidenceAssessmentOut] = Field(default_factory=list)
     model_reported_confidence: Optional[float] = None
+    mock_mode: bool = False
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=1000)
+    context: str = Field(default="", max_length=15_000)
+    language: str = Field(default="en", pattern=r"^(en|hi)$")
+
+
+class AskResponse(BaseModel):
+    answer: str
+    citations: list[str] = Field(default_factory=list)
     mock_mode: bool = False
 
 
@@ -128,6 +148,18 @@ async def assess_claim(
         directness=float(raw_components.get("directness", 0.0)),
     )
 
+    raw_ev_assessments = result.get("evidence_assessments", [])
+    ev_assessments = [
+        EvidenceAssessmentOut(
+            url=str(item.get("url", "")),
+            relationship=str(item.get("relationship", "CONTEXT")),
+            directness=str(item.get("directness", "INDIRECT")),
+            relevance_note=str(item.get("relevance_note", "")),
+        )
+        for item in raw_ev_assessments
+        if isinstance(item, dict) and item.get("url")
+    ]
+
     return AssessClaimResponse(
         claim_id=body.claim_id,
         label=result.get("label", "INSUFFICIENT_EVIDENCE"),
@@ -137,6 +169,7 @@ async def assess_claim(
         summary=result.get("summary", ""),
         reasoning=result.get("reasoning", []),
         limitations=result.get("limitations", []),
+        evidence_assessments=ev_assessments,
         model_reported_confidence=result.get("model_reported_confidence"),
         mock_mode=not settings.gemini_available,
     )
@@ -170,5 +203,35 @@ async def generate_search_queries(
 
     return SearchQueriesResponse(
         queries=queries[: body.num_queries],
+        mock_mode=not settings.gemini_available,
+    )
+
+
+@router.post(
+    "/ask",
+    response_model=AskResponse,
+    summary="Answer a follow-up question grounded in investigation evidence",
+)
+async def ask_assistant(
+    body: AskRequest,
+    _: None = Depends(verify_token),
+) -> AskResponse:
+    prompt = (
+        f"Answer the user's question ONLY using the provided evidence context. "
+        f"Reply in language '{body.language}'. Be concise and note limitations if evidence is insufficient.\n\n"
+        f"CONTEXT:\n{body.context[:12000]}\n\n"
+        f"QUESTION:\n{body.question}"
+    )
+    schema = '{"answer": "concise grounded answer", "citations": ["url1"]}'
+    try:
+        result = await generate_json(prompt, schema)
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+
+    answer = str(result.get("answer") or result.get("note") or "No answer available.")
+    citations = [str(c) for c in result.get("citations", []) if isinstance(c, str)]
+    return AskResponse(
+        answer=answer,
+        citations=citations,
         mock_mode=not settings.gemini_available,
     )
