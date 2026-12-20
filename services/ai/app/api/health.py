@@ -29,16 +29,21 @@ async def liveness(_: None = Depends(verify_token)):
         status="ok",
         service="verity-ai-service",
         timestamp=datetime.now(timezone.utc).isoformat(),
-        gemini_mode="LIVE" if settings.gemini_available else "MOCK",
+        gemini_mode="LIVE" if settings.llm_available else "MOCK",
     )
 
 
 @router.get("/ready", response_model=ReadinessResponse)
 async def readiness(_: None = Depends(verify_token)):
+    model_name = (
+        settings.groq_model
+        if settings.groq_available
+        else (settings.gemini_model if settings.gemini_available else None)
+    )
     return ReadinessResponse(
         status="ready",
         timestamp=datetime.now(timezone.utc).isoformat(),
-        model=settings.gemini_model if settings.gemini_available else None,
-        model_available=settings.gemini_available,
-        gemini_configured=settings.gemini_available,
+        model=model_name,
+        model_available=settings.llm_available,
+        gemini_configured=settings.llm_available,
     )

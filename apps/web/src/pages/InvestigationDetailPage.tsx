@@ -214,6 +214,28 @@ export function InvestigationDetailPage() {
         </div>
       )}
 
+      {inv.status === 'COMPLETED' && (
+        <div className="bg-card border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div>
+            <p className="font-semibold">Analysis Report</p>
+            <p className="text-xs text-muted-foreground">
+              {inv.claims.length} verifiable claim{inv.claims.length === 1 ? '' : 's'} extracted and checked against retrieved sources.
+            </p>
+          </div>
+          <span className="text-xs text-muted-foreground">{t('methodology.stance')}</span>
+        </div>
+      )}
+
+      {inv.status === 'COMPLETED' && inv.claims.length === 0 && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-5 text-sm space-y-2">
+          <p className="font-semibold">No verifiable factual claims were found</p>
+          <p className="text-xs">
+            This usually happens if the URL blocked automated reading (or was JS-rendered), or if the input contained only opinions/questions. Try copying the article text and submitting it via{' '}
+            <Link to="/app/new" className="underline font-medium">New Investigation → Paste text</Link>.
+          </p>
+        </div>
+      )}
+
       <div className="space-y-4">
         {inv.claims.map((claim) => {
           const assessment = claim.assessments[0];

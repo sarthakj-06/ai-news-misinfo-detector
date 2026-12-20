@@ -95,5 +95,5 @@ async def extract_claims(
         claims=claims,
         article_language=result.get("article_language", "en"),
         article_summary=result.get("article_summary", ""),
-        mock_mode=not settings.gemini_available,
+        mock_mode=not settings.llm_available,
     )

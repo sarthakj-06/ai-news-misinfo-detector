@@ -119,15 +119,17 @@ def build_assessment_prompt(
     report_language: str = "en",
     methodology_version: str = "1.0",
 ) -> str:
+    source_limit = min(settings.max_sources_per_claim, 4) if settings.groq_available else settings.max_sources_per_claim
+    excerpt_limit = min(settings.evidence_chars, 450) if settings.groq_available else settings.evidence_chars
     evidence_block = ""
-    for i, ev in enumerate(evidence_excerpts[: settings.max_sources_per_claim], 1):
+    for i, ev in enumerate(evidence_excerpts[:source_limit], 1):
         evidence_block += f"""
 Evidence {i}:
   URL: {ev.get('url', 'unknown')}
   Publisher: {ev.get('publisher_domain', 'unknown')}
   Source type: {ev.get('source_type', 'OTHER')}
   Published: {ev.get('published_at', 'unknown')}
-  Excerpt: {ev.get('excerpt', '')[:settings.evidence_chars]}
+  Excerpt: {ev.get('excerpt', '')[:excerpt_limit]}
 """
 
     return f"""You are a rigorous fact-checker using methodology v{methodology_version}. \

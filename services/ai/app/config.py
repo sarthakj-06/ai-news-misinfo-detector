@@ -12,7 +12,15 @@ class Settings(BaseSettings):
         min_length=32, description="Shared secret for API authentication"
     )
 
-    # Gemini — optional; service starts in mock mode if not set
+    # Groq — optional; preferred when GROQ_API_KEY is set
+    groq_api_key: Optional[str] = Field(
+        default=None, description="Groq API key (starts with gsk_)"
+    )
+    groq_model: str = Field(
+        default="openai/gpt-oss-120b", description="Groq model name"
+    )
+
+    # Gemini — optional; service starts in mock mode if neither Groq nor Gemini is set
     gemini_api_key: Optional[str] = Field(
         default=None, description="Google Gen AI API key (starts with AIzaSy)"
     )
@@ -38,13 +46,25 @@ class Settings(BaseSettings):
     host: str = Field(default="0.0.0.0")
 
     @property
+    def groq_available(self) -> bool:
+        return bool(
+            self.groq_api_key
+            and len(self.groq_api_key) > 20
+            and not self.groq_api_key.startswith(("PASTE", "CHANGE_ME"))
+        )
+
+    @property
     def gemini_available(self) -> bool:
         return bool(
             self.gemini_api_key
             and self.gemini_api_key != "PASTE_YOUR_GEMINI_KEY_HERE"
             and len(self.gemini_api_key) > 20
-            and not self.gemini_api_key.startswith("PASTE")
+            and not self.gemini_api_key.startswith(("PASTE", "CHANGE_ME"))
         )
+
+    @property
+    def llm_available(self) -> bool:
+        return self.groq_available or self.gemini_available
 
 
 def get_settings() -> Settings:

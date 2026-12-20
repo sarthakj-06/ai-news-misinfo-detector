@@ -171,7 +171,7 @@ async def assess_claim(
         limitations=result.get("limitations", []),
         evidence_assessments=ev_assessments,
         model_reported_confidence=result.get("model_reported_confidence"),
-        mock_mode=not settings.gemini_available,
+        mock_mode=not settings.llm_available,
     )
 
 
@@ -203,7 +203,7 @@ async def generate_search_queries(
 
     return SearchQueriesResponse(
         queries=queries[: body.num_queries],
-        mock_mode=not settings.gemini_available,
+        mock_mode=not settings.llm_available,
     )
 
 
@@ -233,5 +233,5 @@ async def ask_assistant(
     return AskResponse(
         answer=answer,
         citations=citations,
-        mock_mode=not settings.gemini_available,
+        mock_mode=not settings.llm_available,
     )

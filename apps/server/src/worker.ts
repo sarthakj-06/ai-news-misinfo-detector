@@ -100,6 +100,12 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
   }
 
   try {
+    // Clear any partial claims/sources from an earlier failed attempt before retrying
+    if (job.attemptsMade > 0) {
+      await prisma.claim.deleteMany({ where: { investigationId } });
+      await prisma.evidenceSource.deleteMany({ where: { investigationId } });
+    }
+
     // ── Stage 1: FETCHING ─────────────────────────────────────────────────────
     // If inputType=URL, fetch the article. Otherwise rawInput is already the text.
     let articleText = investigation.rawInput;
@@ -107,13 +113,18 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
     if (investigation.inputType === 'URL' && investigation.inputUrl) {
       await advanceStage(jobId, 'FETCHING');
       const pages = await fetchPages([investigation.inputUrl], 1);
-      if (pages.length > 0 && pages[0] && pages[0].excerpt.length > 100) {
-        articleText = pages[0].excerpt;
-        await prisma.investigation.update({
-          where: { id: investigationId },
-          data: { title: pages[0].title?.slice(0, 500) || null },
-        });
+      const page = pages[0];
+      if (!page || page.excerpt.length <= 100) {
+        const statusHint = page && page.httpStatus >= 400 ? ` (HTTP ${page.httpStatus})` : '';
+        throw new Error(
+          `Could not extract readable article text from this URL${statusHint}. The site may block automated fetchers or require JavaScript — please copy the article text and submit it using "Paste text".`,
+        );
       }
+      articleText = page.excerpt;
+      await prisma.investigation.update({
+        where: { id: investigationId },
+        data: { title: page.title?.slice(0, 500) || null },
+      });
     }
 
     await checkCancelled();
@@ -173,21 +184,30 @@ async function processInvestigation(job: Job<JobData>): Promise<void> {
         ? Math.max(1, Math.floor(env.MAX_SEARCH_REQUESTS / claimRecords.length))
         : 1;
 
-    // Generate search queries for each claim and search
-    const claimSearchResults = await Promise.all(
-      claimRecords.map(async (claim, idx) => {
-        const rawClaim = extractResult.claims[idx]!;
-        const claimText = claim.normalizedText ?? claim.originalText;
-        const queries = await generateSearchQueries(
+    // Generate search queries sequentially to avoid bursting LLM TPM limits
+    const claimSearchResults: Array<{
+      claim: (typeof claimRecords)[number];
+      results: Awaited<ReturnType<typeof multiSearch>>;
+    }> = [];
+    for (let idx = 0; idx < claimRecords.length; idx++) {
+      const claim = claimRecords[idx]!;
+      const rawClaim = extractResult.claims[idx]!;
+      const claimText = claim.normalizedText ?? claim.originalText;
+      let queries: string[];
+      try {
+        queries = await generateSearchQueries(
           claimText,
           rawClaim.entities,
           rawClaim.dates_mentioned,
           env.QUERIES_PER_CLAIM,
         );
-        const results = await multiSearch(queries, numResultsPerQuery);
-        return { claim, results: results.slice(0, env.MAX_SOURCES_PER_CLAIM * 2) };
-      }),
-    );
+      } catch (err) {
+        logger.warn({ err, claimId: claim.id }, 'Search query generation failed; falling back to claim text');
+        queries = [claimText.slice(0, 120)];
+      }
+      const results = await multiSearch(queries, numResultsPerQuery);
+      claimSearchResults.push({ claim, results: results.slice(0, env.MAX_SOURCES_PER_CLAIM * 2) });
+    }
 
     await checkCancelled();
 
