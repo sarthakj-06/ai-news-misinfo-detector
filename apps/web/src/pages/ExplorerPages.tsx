@@ -43,6 +43,7 @@ import {
   Input,
   Label,
   ListSkeleton,
+  Modal,
   Select,
   StatsSkeleton,
   notify,
@@ -431,8 +432,13 @@ export function ComparePage() {
         await api.get<{
           data: {
             title: string | null;
-            summary: { claimCount: number; evidenceCount: number };
-            claims: Array<{ id: string; originalText: string; assessment: { label: string } | null }>;
+            summary: { claimCount: number; evidenceCount: number; labelBreakdown: Record<string, number> };
+            claims: Array<{
+              id: string;
+              originalText: string;
+              assessment: { label: string; evidenceStrength: string } | null;
+              evidence: Array<{ publisherDomain: string }>;
+            }>;
           };
         }>(`/investigations/${idA}/report`)
       ).data.data,
@@ -445,12 +451,21 @@ export function ComparePage() {
         await api.get<{
           data: {
             title: string | null;
-            summary: { claimCount: number; evidenceCount: number };
-            claims: Array<{ id: string; originalText: string; assessment: { label: string } | null }>;
+            summary: { claimCount: number; evidenceCount: number; labelBreakdown: Record<string, number> };
+            claims: Array<{
+              id: string;
+              originalText: string;
+              assessment: { label: string; evidenceStrength: string } | null;
+              evidence: Array<{ publisherDomain: string }>;
+            }>;
           };
         }>(`/investigations/${idB}/report`)
       ).data.data,
   });
+
+  const domainsA = new Set((repA?.claims ?? []).flatMap((c) => c.evidence.map((e) => e.publisherDomain)));
+  const domainsB = new Set((repB?.claims ?? []).flatMap((c) => c.evidence.map((e) => e.publisherDomain)));
+  const sharedDomains = repA && repB ? [...domainsA].filter((d) => domainsB.has(d)) : [];
 
   return (
     <div className="space-y-6 min-w-0">
@@ -489,6 +504,26 @@ export function ComparePage() {
           </Select>
         </div>
       </div>
+
+      {repA && repB && (
+        <Card className="p-4 sm:p-5 space-y-2 bg-accent/25">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {isHi ? 'साझा स्रोत तुलना' : 'Source Overlap Summary'}
+          </p>
+          <p className="text-sm text-foreground">
+            {isHi
+              ? `${sharedDomains.length} साझा डोमेन · रिपोर्ट A: ${domainsA.size} अद्वितीय · रिपोर्ट B: ${domainsB.size} अद्वितीय`
+              : `${sharedDomains.length} shared domain${sharedDomains.length === 1 ? '' : 's'} · Report A: ${domainsA.size} unique · Report B: ${domainsB.size} unique`}
+          </p>
+          {sharedDomains.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {sharedDomains.map((d) => (
+                <Badge key={d} tone="primary">{d}</Badge>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {[
@@ -682,6 +717,7 @@ export function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   const { data: usage } = useQuery({
     queryKey: ['usage'],
@@ -861,34 +897,54 @@ export function SettingsPage() {
         </form>
       </Card>
 
-      <div className="tone-contradicted border rounded-xl p-5">
+      <div className="tone-contradicted border rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-semibold text-base">{isHi ? 'खाता हटाएं' : 'Delete Account'}</h2>
+          <p className="text-sm opacity-90 mt-1">
+            {isHi
+              ? 'यह आपके सभी सत्र और साझा लिंक रद्द कर देगा और सार्वजनिक रिपोर्ट छुपा देगा।'
+              : 'This revokes all sessions and share links and hides your public reports.'}
+          </p>
+        </div>
+        <Button variant="destructive" onClick={() => setDeleteModalOpen(true)} className="shrink-0">
+          {isHi ? 'खाता हटाएं' : 'Delete Account'}
+        </Button>
+      </div>
+
+      <Modal
+        open={deleteModalOpen}
+        onOpenChange={(o) => {
+          setDeleteModalOpen(o);
+          if (!o) setDeletePassword('');
+        }}
+        title={isHi ? 'खाता हटाने की पुष्टि करें' : 'Confirm Account Deletion'}
+        description={
+          isHi
+            ? 'यह क्रिया पूर्ववत नहीं की जा सकती। कृपया जारी रखने के लिए अपना पासवर्ड दर्ज करें।'
+            : 'This action cannot be undone. Enter your password to confirm.'
+        }
+      >
         <form onSubmit={(e) => void deleteAcct(e)} className="space-y-4">
           <div>
-            <h2 className="font-semibold text-base">{isHi ? 'खाता हटाएं' : 'Delete Account'}</h2>
-            <p className="text-sm opacity-90 mt-1">
-              {isHi
-                ? 'यह आपके सभी सत्र और साझा लिंक रद्द कर देगा और सार्वजनिक रिपोर्ट छुपा देगा।'
-                : 'This revokes all sessions and share links and hides your public reports.'}
-            </p>
-          </div>
-          <div>
-            <Label htmlFor="settings-del-pwd" className="text-current">
-              {isHi ? 'पुष्टि के लिए पासवर्ड दर्ज करें' : 'Confirm your password'}
-            </Label>
+            <Label htmlFor="settings-del-pwd">{isHi ? 'पासवर्ड' : 'Password'}</Label>
             <Input
               id="settings-del-pwd"
               type="password"
               required
               value={deletePassword}
               onChange={(e) => setDeletePassword(e.target.value)}
-              className="bg-card text-foreground"
             />
           </div>
-          <Button type="submit" variant="destructive">
-            {isHi ? 'स्थायी रूप से खाता हटाएं' : 'Delete Account'}
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
+            <Button variant="outline" onClick={() => setDeleteModalOpen(false)}>
+              {t('app.cancel')}
+            </Button>
+            <Button type="submit" variant="destructive">
+              {isHi ? 'स्थायी रूप से खाता हटाएं' : 'Delete Permanently'}
+            </Button>
+          </div>
         </form>
-      </div>
+      </Modal>
     </div>
   );
 }
