@@ -70,7 +70,7 @@ export function FloatingChat() {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-50">
+    <div className="fixed bottom-[4.75rem] md:bottom-5 right-3 md:right-5 z-40">
       {open ? (
         <div className="w-[calc(100vw-2rem)] sm:w-96 h-[460px] max-h-[80vh] bg-card border border-border rounded-2xl shadow-xl flex flex-col overflow-hidden">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between bg-primary text-primary-foreground">
