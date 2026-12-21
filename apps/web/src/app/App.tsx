@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { ThemeProvider } from '../lib/theme';
 import { AppShell } from '../components/Layout';
 import { Skeleton } from '../components/ui';
 
@@ -71,6 +72,7 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   return (
+    <ThemeProvider>
     <AuthProvider>
       <Suspense fallback={<PageLoader />}>
         <Routes>
@@ -107,5 +109,6 @@ export default function App() {
         </Routes>
       </Suspense>
     </AuthProvider>
+    </ThemeProvider>
   );
 }

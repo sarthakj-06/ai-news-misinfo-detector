@@ -294,7 +294,7 @@ export function EmptyState({
   action,
   className,
 }: {
-  icon?: React.ComponentType<{ className?: string }>;
+  icon?: React.ComponentType<{ className?: string | undefined }>;
   title: string;
   description?: string;
   action?: React.ReactNode;
