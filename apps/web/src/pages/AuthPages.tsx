@@ -14,6 +14,7 @@ import {
   notify,
 } from '../components/ui';
 import { Loader2, ArrowLeft } from 'lucide-react';
+import { FloatingChat } from '../components/FloatingChat';
 
 function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   const { t, i18n } = useTranslation();
@@ -43,6 +44,7 @@ function AuthCard({ title, subtitle, children }: { title: string; subtitle?: str
           {children}
         </Card>
       </main>
+      <FloatingChat />
     </div>
   );
 }
