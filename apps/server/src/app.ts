@@ -18,6 +18,7 @@ import { libraryRouter } from './modules/library/library.routes';
 import { assistantRouter } from './modules/assistant/assistant.routes';
 import { uploadRouter } from './modules/upload/upload.routes';
 import { trendingRouter } from './modules/trending/trending.routes';
+import { notificationsRouter } from './modules/notifications/notifications.routes';
 
 export function createApp(): Application {
   const app = express();
@@ -102,6 +103,7 @@ export function createApp(): Application {
   app.use('/api/v1/assistant', assistantRouter);
   app.use('/api/v1/upload', uploadRouter);
   app.use('/api/v1/trending', trendingRouter);
+  app.use('/api/v1/notifications', notificationsRouter);
   app.use('/api/v1/admin', adminRouter);
 
   // ── 404 + error handler ───────────────────────────────────
