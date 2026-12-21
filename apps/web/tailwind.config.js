@@ -42,31 +42,36 @@ export default {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
-        // Assessment label colors
+        // Semantic assessment tokens (light + dark aware)
         supported: {
-          DEFAULT: 'hsl(142 71% 45%)',
-          bg: 'hsl(142 71% 95%)',
-          border: 'hsl(142 71% 85%)',
+          DEFAULT: 'hsl(var(--supported))',
+          bg: 'hsl(var(--supported-bg))',
+          border: 'hsl(var(--supported-border))',
         },
         contradicted: {
-          DEFAULT: 'hsl(0 84% 60%)',
-          bg: 'hsl(0 84% 97%)',
-          border: 'hsl(0 84% 90%)',
+          DEFAULT: 'hsl(var(--contradicted))',
+          bg: 'hsl(var(--contradicted-bg))',
+          border: 'hsl(var(--contradicted-border))',
         },
         partial: {
-          DEFAULT: 'hsl(38 92% 50%)',
-          bg: 'hsl(38 92% 97%)',
-          border: 'hsl(38 92% 85%)',
+          DEFAULT: 'hsl(var(--partial))',
+          bg: 'hsl(var(--partial-bg))',
+          border: 'hsl(var(--partial-border))',
         },
         disputed: {
-          DEFAULT: 'hsl(270 67% 60%)',
-          bg: 'hsl(270 67% 97%)',
-          border: 'hsl(270 67% 85%)',
+          DEFAULT: 'hsl(var(--disputed))',
+          bg: 'hsl(var(--disputed-bg))',
+          border: 'hsl(var(--disputed-border))',
         },
         insufficient: {
-          DEFAULT: 'hsl(0 0% 55%)',
-          bg: 'hsl(0 0% 97%)',
-          border: 'hsl(0 0% 88%)',
+          DEFAULT: 'hsl(var(--insufficient))',
+          bg: 'hsl(var(--insufficient-bg))',
+          border: 'hsl(var(--insufficient-border))',
+        },
+        info: {
+          DEFAULT: 'hsl(var(--info))',
+          bg: 'hsl(var(--info-bg))',
+          border: 'hsl(var(--info-border))',
         },
       },
       borderRadius: {
@@ -74,13 +79,18 @@ export default {
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
       },
+      boxShadow: {
+        soft: '0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.04)',
+        elevated: '0 8px 28px rgba(15, 23, 42, 0.08)',
+      },
       maxWidth: {
         prose: '70ch',
       },
       animation: {
-        'fade-in': 'fadeIn 0.2s ease-in-out',
-        'slide-in-right': 'slideInRight 0.3s ease-out',
-        'skeleton': 'skeleton 1.5s ease-in-out infinite',
+        'fade-in': 'fadeIn 0.18s ease-out',
+        'slide-in-right': 'slideInRight 0.22s ease-out',
+        'slide-in-left': 'slideInLeft 0.22s ease-out',
+        'skeleton': 'skeleton 1.6s ease-in-out infinite',
       },
       keyframes: {
         fadeIn: {
@@ -88,12 +98,16 @@ export default {
           '100%': { opacity: '1' },
         },
         slideInRight: {
-          '0%': { transform: 'translateX(10px)', opacity: '0' },
+          '0%': { transform: 'translateX(12px)', opacity: '0' },
           '100%': { transform: 'translateX(0)', opacity: '1' },
         },
+        slideInLeft: {
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(0)' },
+        },
         skeleton: {
-          '0%, 100%': { opacity: '1' },
-          '50%': { opacity: '0.4' },
+          '0%, 100%': { opacity: '0.9' },
+          '50%': { opacity: '0.45' },
         },
       },
     },

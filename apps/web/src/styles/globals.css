@@ -2,91 +2,153 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── CSS variables (shadcn/ui compatible) ──────────────────── */
+/* ── Verity AI Design Tokens (Light & Dark) ───────────────── */
 @layer base {
   :root {
-    /* Warm off-white background, deep navy text, indigo accent */
-    --background: 40 30% 97%;       /* #FAF9F6 warm off-white */
-    --foreground: 222 47% 11%;      /* #0F172A deep navy */
+    --background: 210 25% 98%;        /* #F8FAFC crisp slate paper */
+    --foreground: 222 47% 11%;        /* #0F172A deep navy ink */
 
-    --card: 0 0% 100%;
+    --card: 0 0% 100%;                /* #FFFFFF */
     --card-foreground: 222 47% 11%;
 
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
 
-    --primary: 243 75% 59%;         /* #4F46E5 indigo */
+    --primary: 243 75% 51%;           /* #3F37C9 / high-contrast indigo */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 222 47% 11%;
+    --secondary: 214 32% 94%;
+    --secondary-foreground: 222 47% 15%;
 
-    --muted: 220 14% 95%;
-    --muted-foreground: 215 16% 47%;
+    --muted: 214 24% 94%;
+    --muted-foreground: 215 19% 38%;  /* AA contrast >= 4.5:1 */
 
-    --accent: 243 75% 97%;
-    --accent-foreground: 243 75% 35%;
+    --accent: 242 75% 96%;
+    --accent-foreground: 243 70% 35%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 72% 48%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 13% 90%;
-    --input: 220 13% 91%;
-    --ring: 243 75% 59%;
+    --border: 214 20% 87%;
+    --input: 214 20% 84%;
+    --ring: 243 75% 55%;
 
     --radius: 0.75rem;
+
+    /* Semantic verdict tokens (WCAG AA contrast) */
+    --supported: 152 72% 26%;
+    --supported-bg: 148 64% 94%;
+    --supported-border: 148 45% 80%;
+
+    --contradicted: 0 72% 40%;
+    --contradicted-bg: 0 86% 96%;
+    --contradicted-border: 0 70% 85%;
+
+    --partial: 30 92% 30%;
+    --partial-bg: 42 96% 93%;
+    --partial-border: 38 78% 76%;
+
+    --disputed: 266 65% 38%;
+    --disputed-bg: 266 80% 96%;
+    --disputed-border: 266 55% 84%;
+
+    --insufficient: 215 20% 32%;
+    --insufficient-bg: 214 24% 93%;
+    --insufficient-border: 214 18% 82%;
+
+    --info: 205 84% 32%;
+    --info-bg: 204 88% 95%;
+    --info-border: 204 68% 82%;
   }
 
   .dark {
-    --background: 222 47% 7%;
-    --foreground: 213 31% 91%;
+    --background: 222 47% 7%;         /* #090E1A */
+    --foreground: 210 38% 94%;        /* #EBF1F8 */
 
-    --card: 222 47% 10%;
-    --card-foreground: 213 31% 91%;
+    --card: 222 40% 11%;              /* #111827 */
+    --card-foreground: 210 38% 94%;
 
-    --popover: 222 47% 10%;
-    --popover-foreground: 213 31% 91%;
+    --popover: 222 40% 12%;
+    --popover-foreground: 210 38% 94%;
 
-    --primary: 243 75% 65%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 243 82% 68%;           /* #7C79F5 bright accessible indigo */
+    --primary-foreground: 222 47% 8%;
 
-    --secondary: 222 47% 14%;
-    --secondary-foreground: 213 31% 91%;
+    --secondary: 217 30% 17%;
+    --secondary-foreground: 210 38% 92%;
 
-    --muted: 222 47% 14%;
-    --muted-foreground: 215 16% 57%;
+    --muted: 217 28% 16%;
+    --muted-foreground: 215 20% 68%;  /* AA contrast on dark */
 
-    --accent: 243 75% 15%;
-    --accent-foreground: 243 75% 80%;
+    --accent: 243 45% 20%;
+    --accent-foreground: 243 90% 88%;
 
-    --destructive: 0 63% 51%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 0 72% 60%;
+    --destructive-foreground: 222 47% 8%;
 
-    --border: 222 47% 18%;
-    --input: 222 47% 18%;
-    --ring: 243 75% 65%;
+    --border: 217 26% 22%;
+    --input: 217 26% 26%;
+    --ring: 243 82% 68%;
+
+    /* Semantic verdict tokens for dark surfaces */
+    --supported: 152 62% 72%;
+    --supported-bg: 154 45% 16%;
+    --supported-border: 154 40% 28%;
+
+    --contradicted: 0 88% 78%;
+    --contradicted-bg: 0 50% 18%;
+    --contradicted-border: 0 46% 32%;
+
+    --partial: 40 94% 74%;
+    --partial-bg: 35 55% 16%;
+    --partial-border: 35 50% 30%;
+
+    --disputed: 268 88% 82%;
+    --disputed-bg: 266 42% 19%;
+    --disputed-border: 266 40% 34%;
+
+    --insufficient: 215 26% 78%;
+    --insufficient-bg: 217 24% 19%;
+    --insufficient-border: 217 20% 32%;
+
+    --info: 202 88% 76%;
+    --info-bg: 205 50% 17%;
+    --info-border: 205 46% 30%;
   }
 
   * {
     @apply border-border;
   }
 
+  html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
+  }
+
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply bg-background text-foreground font-sans antialiased text-base leading-relaxed;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    overflow-x: clip;
   }
 
-  /* Smooth focus rings for accessibility */
+  /* Ensure inputs/selects/textareas are >= 16px on mobile to prevent zoom and aid readability */
+  input,
+  select,
+  textarea {
+    @apply text-base sm:text-sm;
+  }
+
+  /* Visible accessible keyboard focus ring */
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-ring rounded-sm;
+    @apply outline-2 outline-offset-2 outline-ring rounded-md;
   }
 
-  /* Max readable width for prose */
   .prose-container {
     max-width: 70ch;
   }
 
-  /* Custom scrollbar */
+  /* Subtle scrollbars */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -105,34 +167,73 @@
 /* ── Utility classes ──────────────────────────────────────── */
 @layer utilities {
   .skeleton {
-    @apply animate-skeleton bg-muted rounded;
+    @apply animate-skeleton bg-muted rounded-md;
+  }
+
+  .touch-target {
+    @apply min-h-[44px] min-w-[44px];
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 
   .link-external {
-    @apply text-primary underline underline-offset-4 hover:text-primary/80 transition-colors;
-  }
-
-  /* Assessment label chip base */
-  .label-chip {
-    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border;
+    @apply text-primary underline underline-offset-4 hover:opacity-80 transition-opacity;
   }
 
   .animate-page-in {
-    animation: fadeSlideIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation: fadeSlideIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   .card-interactive {
-    @apply transition-all duration-200 hover:shadow-md hover:-translate-y-0.5;
+    @apply transition-all duration-200 hover:shadow-elevated hover:border-primary/30;
+  }
+
+  /* Semantic surfaces used in alerts & badges */
+  .tone-supported {
+    @apply bg-supported-bg text-supported border-supported-border;
+  }
+  .tone-contradicted {
+    @apply bg-contradicted-bg text-contradicted border-contradicted-border;
+  }
+  .tone-partial {
+    @apply bg-partial-bg text-partial border-partial-border;
+  }
+  .tone-disputed {
+    @apply bg-disputed-bg text-disputed border-disputed-border;
+  }
+  .tone-insufficient {
+    @apply bg-insufficient-bg text-insufficient border-insufficient-border;
+  }
+  .tone-info {
+    @apply bg-info-bg text-info border-info-border;
   }
 }
 
 @keyframes fadeSlideIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* Respect user reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
