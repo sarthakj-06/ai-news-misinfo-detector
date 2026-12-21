@@ -1,4 +1,4 @@
-# Verity AI — Production Deployment Guide (Phase 5)
+# Verity AI — Production Deployment Guide (Phase 6)
 
 ## Recommended Hosting Stack (Best Fit for This Monorepo)
 
@@ -52,6 +52,7 @@
 - [ ] Enforce **HTTPS** (automatic on Vercel/Railway/Render) so `httpOnly` + `secure` cookies (`verity_rt`, `verity_rts`) work safely.
 - [ ] Keep `services/ai` on a private network (do not expose publicly).
 - [ ] Enable daily automated **PostgreSQL backups** (Neon branching / Railway daily snapshots / `pg_dump` cron to S3/R2).
+- [ ] Install updated AI deps (`services/ai/requirements.txt` uses `google-genai>=1.0.0` matching `from google import genai`).
 - [ ] Verify `GET /api/v1/health` returns `200` and `GET /api/v1/ready` returns `200` after deploy.
 - [ ] Verify rate limits (`DAILY_INVESTIGATIONS`, `DAILY_INVESTIGATIONS_PER_IP`, `CHAT_DAILY_MESSAGES`).
 

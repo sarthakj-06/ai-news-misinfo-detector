@@ -1,7 +1,9 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { ThemeProvider } from '../lib/theme';
 import { AppShell } from '../components/Layout';
+import { Skeleton } from '../components/ui';
 
 const LandingPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.LandingPage })));
 const TrendingPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.TrendingPage })));
@@ -31,8 +33,12 @@ const SettingsPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ 
 const AdminPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.AdminPage })));
 
 const PageLoader = () => (
-  <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">
-    Loading...
+  <div className="min-h-screen bg-background flex items-center justify-center p-6" aria-busy="true" aria-label="Loading">
+    <div className="w-full max-w-md space-y-4">
+      <Skeleton className="h-8 w-40 mx-auto" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-5/6 mx-auto" />
+    </div>
   </div>
 );
 
@@ -42,7 +48,15 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (!user) return <Navigate to="/auth/signin" replace />;
   return (
     <AppShell>
-      <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Loading...</div>}>
+      <Suspense
+        fallback={
+          <div className="space-y-4 py-4" aria-busy="true">
+            <Skeleton className="h-8 w-56" />
+            <Skeleton className="h-32 w-full rounded-xl" />
+            <Skeleton className="h-32 w-full rounded-xl" />
+          </div>
+        }
+      >
         {children}
       </Suspense>
     </AppShell>
@@ -58,6 +72,7 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   return (
+    <ThemeProvider>
     <AuthProvider>
       <Suspense fallback={<PageLoader />}>
         <Routes>
@@ -94,5 +109,6 @@ export default function App() {
         </Routes>
       </Suspense>
     </AuthProvider>
+    </ThemeProvider>
   );
 }

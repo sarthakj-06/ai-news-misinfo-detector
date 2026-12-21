@@ -40,7 +40,7 @@ ReactDOM.createRoot(root).render(
           toastOptions={{
             duration: 4000,
             classNames: {
-              toast: 'font-sans text-sm',
+              toast: 'font-sans text-sm bg-card text-foreground border border-border shadow-elevated',
             },
           }}
         />

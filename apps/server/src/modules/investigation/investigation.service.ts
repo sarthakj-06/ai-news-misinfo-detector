@@ -7,21 +7,22 @@ import { logger } from '../../common/logging/logger';
 import * as repo from './investigation.repository';
 import { enqueueInvestigation, cancelQueuedJob } from './investigation.queue';
 
-// Simple in-memory daily per-IP counter (resets at midnight UTC)
-const ipDailyCounts = new Map<string, { day: string; count: number }>();
+import { prisma } from '../../database/prisma';
 
-function checkAndIncrementIpDaily(ip: string | undefined, limit: number): void {
+async function checkIpDailyLimit(ip: string | undefined, limit: number): Promise<void> {
   if (!ip) return;
-  const day = new Date().toISOString().slice(0, 10);
-  const entry = ipDailyCounts.get(ip);
-  if (!entry || entry.day !== day) {
-    ipDailyCounts.set(ip, { day, count: 1 });
-    return;
-  }
-  if (entry.count >= limit) {
+  const startOfDay = new Date();
+  startOfDay.setUTCHours(0, 0, 0, 0);
+  const count = await prisma.auditLog.count({
+    where: {
+      action: 'INVESTIGATION_CREATED',
+      ip,
+      createdAt: { gte: startOfDay },
+    },
+  });
+  if (count >= limit) {
     throw new AppError(429, 'RATE_LIMITED', `Daily IP investigation limit (${limit}) reached`);
   }
-  entry.count += 1;
 }
 
 export function computeInputHash(inputType: string, rawInput: string, inputUrl?: string): string {
@@ -75,8 +76,8 @@ export async function createInvestigation(
     throw new AppError(429, 'RATE_LIMITED', `Daily investigation limit (${env.DAILY_INVESTIGATIONS}) reached`);
   }
 
-  // Daily IP quota check
-  checkAndIncrementIpDaily(ip, env.DAILY_INVESTIGATIONS_PER_IP);
+  // Daily IP quota check (DB-backed via AuditLog so limits persist across restarts)
+  await checkIpDailyLimit(ip, env.DAILY_INVESTIGATIONS_PER_IP);
 
   // Concurrent limit
   const activeCount = await repo.countActiveInvestigations(userId);
@@ -101,6 +102,19 @@ export async function createInvestigation(
 
   // Create job record
   const job = await repo.createJob(investigation.id);
+
+  // Record persistent IP usage entry
+  await prisma.auditLog
+    .create({
+      data: {
+        actorId: userId,
+        action: 'INVESTIGATION_CREATED',
+        targetType: 'INVESTIGATION',
+        targetId: investigation.id,
+        ip: ip ?? null,
+      },
+    })
+    .catch((err) => logger.warn({ err }, 'Failed to record investigation audit log'));
 
   // Enqueue
   const bullJobId = await enqueueInvestigation(investigation.id, job.id);
