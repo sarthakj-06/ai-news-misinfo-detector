@@ -4,24 +4,31 @@ import { AuthProvider, useAuth } from '../lib/auth';
 import { AppShell } from '../components/Layout';
 
 const LandingPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.LandingPage })));
+const TrendingPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.TrendingPage })));
+const PublicReportPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.PublicReportPage })));
+const SharedReportPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.SharedReportPage })));
+const AboutPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.AboutPage })));
+const MethodologyPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.MethodologyPage })));
+const PrivacyPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.TermsPage })));
 
 const SignInPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.SignInPage })));
 const SignUpPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.SignUpPage })));
 const VerifyEmailPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.VerifyEmailPage })));
 const ForgotPasswordPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('../pages/AuthPages').then((m) => ({ default: m.ResetPasswordPage })));
+
 const OverviewPage = lazy(() => import('../pages/DashboardPages').then((m) => ({ default: m.OverviewPage })));
 const NewInvestigationPage = lazy(() => import('../pages/DashboardPages').then((m) => ({ default: m.NewInvestigationPage })));
 const InvestigationsListPage = lazy(() => import('../pages/DashboardPages').then((m) => ({ default: m.InvestigationsListPage })));
 const InvestigationDetailPage = lazy(() => import('../pages/InvestigationDetailPage').then((m) => ({ default: m.InvestigationDetailPage })));
+
 const AnalyticsPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.AnalyticsPage })));
+const ComparePage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.ComparePage })));
 const SourceExplorerPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.SourceExplorerPage })));
 const LibraryPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.LibraryPage })));
 const SettingsPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.SettingsPage })));
 const AdminPage = lazy(() => import('../pages/ExplorerPages').then((m) => ({ default: m.AdminPage })));
-const SharedReportPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.SharedReportPage })));
-const MethodologyPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.MethodologyPage })));
-const PrivacyPage = lazy(() => import('../pages/PublicPages').then((m) => ({ default: m.PrivacyPage })));
 
 const PageLoader = () => (
   <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">
@@ -33,7 +40,13 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) return <PageLoader />;
   if (!user) return <Navigate to="/auth/signin" replace />;
-  return <AppShell>{children}</AppShell>;
+  return (
+    <AppShell>
+      <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Loading...</div>}>
+        {children}
+      </Suspense>
+    </AppShell>
+  );
 }
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
@@ -50,20 +63,27 @@ export default function App() {
         <Routes>
           {/* Public */}
           <Route path="/" element={<LandingPage />} />
+          <Route path="/trending" element={<TrendingPage />} />
+          <Route path="/public/:id" element={<PublicReportPage />} />
+          <Route path="/share/:token" element={<SharedReportPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/methodology" element={<MethodologyPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+
+          {/* Auth */}
           <Route path="/auth/signup" element={<SignUpPage />} />
           <Route path="/auth/signin" element={<SignInPage />} />
           <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
           <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/share/:token" element={<SharedReportPage />} />
-          <Route path="/methodology" element={<MethodologyPage />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
 
           {/* Authenticated App */}
           <Route path="/app" element={<ProtectedRoute><OverviewPage /></ProtectedRoute>} />
           <Route path="/app/new" element={<ProtectedRoute><NewInvestigationPage /></ProtectedRoute>} />
           <Route path="/app/investigations" element={<ProtectedRoute><InvestigationsListPage /></ProtectedRoute>} />
           <Route path="/app/investigations/:id" element={<ProtectedRoute><InvestigationDetailPage /></ProtectedRoute>} />
+          <Route path="/app/compare" element={<ProtectedRoute><ComparePage /></ProtectedRoute>} />
           <Route path="/app/sources" element={<ProtectedRoute><SourceExplorerPage /></ProtectedRoute>} />
           <Route path="/app/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
           <Route path="/app/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />

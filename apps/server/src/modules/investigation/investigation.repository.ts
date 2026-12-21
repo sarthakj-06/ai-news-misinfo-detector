@@ -14,6 +14,7 @@ export async function createInvestigation(data: {
   inputType: InputType;
   rawInput: string;
   inputUrl?: string;
+  inputHash?: string;
   reportLanguage?: string;
   topic?: string;
   contextNote?: string;
@@ -26,6 +27,7 @@ export async function createInvestigation(data: {
       rawInput: data.rawInput,
       reportLanguage: data.reportLanguage ?? 'en',
       ...(data.inputUrl && { inputUrl: data.inputUrl }),
+      ...(data.inputHash && { inputHash: data.inputHash }),
       ...(data.topic && { topic: data.topic }),
       ...(data.contextNote && { contextNote: data.contextNote }),
       ...(data.idempotencyKey && { idempotencyKey: data.idempotencyKey }),
@@ -81,7 +83,7 @@ export async function findInvestigationByIdempotencyKey(
 
 export type InvestigationListItem = Pick<
   Investigation,
-  'id' | 'title' | 'inputType' | 'status' | 'createdAt' | 'updatedAt' | 'completedAt'
+  'id' | 'title' | 'inputType' | 'status' | 'isPublic' | 'createdAt' | 'updatedAt' | 'completedAt'
 >;
 
 export async function listInvestigations(
@@ -94,11 +96,20 @@ export async function listInvestigations(
   } = {},
 ): Promise<{ items: InvestigationListItem[]; nextCursor: string | null }> {
   const limit = Math.min(opts.limit ?? 20, 50);
+  const search = opts.search?.trim();
 
   const where: Prisma.InvestigationWhereInput = {
     userId,
     deletedAt: null,
     ...(opts.status && { status: opts.status }),
+    ...(search && {
+      OR: [
+        { title: { contains: search, mode: 'insensitive' } },
+        { rawInput: { contains: search, mode: 'insensitive' } },
+        { inputUrl: { contains: search, mode: 'insensitive' } },
+        { topic: { contains: search, mode: 'insensitive' } },
+      ],
+    }),
   };
 
   const items = await prisma.investigation.findMany({
@@ -108,6 +119,7 @@ export async function listInvestigations(
       title: true,
       inputType: true,
       status: true,
+      isPublic: true,
       createdAt: true,
       updatedAt: true,
       completedAt: true,

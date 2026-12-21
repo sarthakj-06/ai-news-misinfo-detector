@@ -15,6 +15,9 @@ import { reportsRouter, publicShareRouter } from './modules/reports/reports.rout
 import { adminRouter } from './modules/admin/admin.routes';
 import { analyticsRouter, sourcesRouter } from './modules/analytics/analytics.routes';
 import { libraryRouter } from './modules/library/library.routes';
+import { assistantRouter } from './modules/assistant/assistant.routes';
+import { uploadRouter } from './modules/upload/upload.routes';
+import { trendingRouter } from './modules/trending/trending.routes';
 
 export function createApp(): Application {
   const app = express();
@@ -61,6 +64,7 @@ export function createApp(): Application {
   );
 
   // ── Body parsing ──────────────────────────────────────────
+  app.use('/api/v1/upload', express.json({ limit: '8mb' }));
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(cookieParser(env.COOKIE_SECRET));
@@ -95,6 +99,9 @@ export function createApp(): Application {
   app.use('/api/v1/analytics', analyticsRouter);
   app.use('/api/v1/sources', sourcesRouter);
   app.use('/api/v1/library', libraryRouter);
+  app.use('/api/v1/assistant', assistantRouter);
+  app.use('/api/v1/upload', uploadRouter);
+  app.use('/api/v1/trending', trendingRouter);
   app.use('/api/v1/admin', adminRouter);
 
   // ── 404 + error handler ───────────────────────────────────

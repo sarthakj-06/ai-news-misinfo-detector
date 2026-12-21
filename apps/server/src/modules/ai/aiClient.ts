@@ -171,3 +171,33 @@ export async function askAssistant(
     };
   }
 }
+
+export interface ChatAssistantResult {
+  reply: string;
+  intent: 'HELP' | 'FIND_REPORT' | 'FACT_CHECK';
+  claim_to_check: string | null;
+  mock_mode: boolean;
+}
+
+export async function chatAssistant(payload: {
+  message: string;
+  history: Array<{ role: 'user' | 'assistant'; content: string }>;
+  user_reports_summary: string;
+  language: 'en' | 'hi';
+}): Promise<ChatAssistantResult> {
+  return aiPost<ChatAssistantResult>('/api/v1/ai/chat', payload, 45_000);
+}
+
+export interface ExtractMediaResult {
+  text: string;
+  method: string;
+  mock_mode: boolean;
+}
+
+export async function extractMediaText(payload: {
+  mime_type: string;
+  base64_data: string;
+  language_hint: 'en' | 'hi';
+}): Promise<ExtractMediaResult> {
+  return aiPost<ExtractMediaResult>('/api/v1/ai/extract-media', payload, 60_000);
+}

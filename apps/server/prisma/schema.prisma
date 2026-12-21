@@ -175,9 +175,11 @@ enum ExportStatus {
 model User {
   id              String      @id @default(cuid())
   email           String      @unique
+  phone           String?     @unique
   name            String
   passwordHash    String
   emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
   status          UserStatus  @default(ACTIVE)
   avatarUrl       String?
   lastLoginAt     DateTime?
@@ -199,6 +201,7 @@ model User {
   exportJobs            ExportJob[]
   auditLogs             AuditLog[]
   usageRecords          UsageRecord[]
+  feedback              VerdictFeedback[]
 
   @@index([email])
   @@index([status])
@@ -316,6 +319,8 @@ model Investigation {
   contextDate     DateTime?
   status          InvestigationStatus @default(QUEUED)
   idempotencyKey  String?
+  inputHash       String?
+  isPublic        Boolean             @default(false)
   currentVersion  Int                 @default(0)
   completedAt     DateTime?
   deletedAt       DateTime?
@@ -333,11 +338,14 @@ model Investigation {
   shareLinks      ShareLink[]
   collectionItems CollectionItem[]
   tags            InvestigationTag[]
+  feedback        VerdictFeedback[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId])
   @@index([status])
   @@index([deletedAt])
+  @@index([inputHash])
+  @@index([isPublic, status])
 }
 
 model InvestigationJob {
@@ -651,6 +659,51 @@ model UsageRecord {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, period, kind])
+}
+
+model VerdictFeedback {
+  id              String   @id @default(cuid())
+  investigationId String
+  claimId         String
+  userId          String
+  reason          String
+  details         String?
+  status          String   @default("OPEN") // OPEN | REVIEWED | DISMISSED
+  adminNote       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([investigationId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id              String   @id @default(cuid())
+  userId          String?
+  ip              String?
+  role            String   // user | assistant
+  content         String
+  investigationId String?
+  createdAt       DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([ip, createdAt])
+}
+
+model PhoneOtp {
+  id        String    @id @default(cuid())
+  phone     String
+  codeHash  String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([phone, createdAt])
 }
 
 model AiModelRun {

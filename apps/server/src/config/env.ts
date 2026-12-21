@@ -31,12 +31,16 @@ const envSchema = z.object({
     .min(32, 'COOKIE_SECRET must be at least 32 characters'),
   ACCESS_TOKEN_TTL: z.string().default('15m'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  GOOGLE_CLIENT_ID: z.string().optional(),
 
   // Rate limits
   RATE_LIMIT_ANON_RPM: z.coerce.number().int().positive().default(20),
   RATE_LIMIT_ANON_RPH: z.coerce.number().int().positive().default(100),
   RATE_LIMIT_AUTH_RPM: z.coerce.number().int().positive().default(60),
   RATE_LIMIT_AUTH_INVESTIGATION_PER_DAY: z.coerce.number().int().positive().default(30),
+  DAILY_INVESTIGATIONS_PER_IP: z.coerce.number().int().positive().default(25),
+  CHAT_DAILY_MESSAGES: z.coerce.number().int().positive().default(40),
+  CHAT_DAILY_MESSAGES_PER_IP: z.coerce.number().int().positive().default(20),
 
   // Email
   SMTP_HOST: z.string().default('localhost'),

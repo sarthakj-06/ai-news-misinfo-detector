@@ -138,3 +138,53 @@ adminRouter.get('/audit-logs', async (req: Request, res: Response, next: NextFun
     next(err);
   }
 });
+
+const ReviewFeedbackSchema = z.object({
+  status: z.enum(['OPEN', 'REVIEWED', 'DISMISSED']),
+  adminNote: z.string().max(1000).optional(),
+});
+
+adminRouter.get('/feedback', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const status = typeof req.query['status'] === 'string' && req.query['status'] ? req.query['status'] : undefined;
+    const items = await prisma.verdictFeedback.findMany({
+      ...(status ? { where: { status } } : {}),
+      include: {
+        user: { select: { email: true, name: true } },
+        investigation: { select: { id: true, title: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json({ data: items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.patch('/feedback/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = String(req.params['id'] ?? '');
+    const actorId = (req as AuthenticatedRequest).user.sub;
+    const body = ReviewFeedbackSchema.parse(req.body ?? {});
+    const updated = await prisma.verdictFeedback.update({
+      where: { id },
+      data: {
+        status: body.status,
+        ...(body.adminNote !== undefined ? { adminNote: body.adminNote } : {}),
+      },
+    });
+    await prisma.auditLog.create({
+      data: {
+        actorId,
+        action: 'ADMIN_FEEDBACK_REVIEWED',
+        targetType: 'VERDICT_FEEDBACK',
+        targetId: id,
+        meta: { status: body.status },
+      },
+    });
+    res.json({ data: updated });
+  } catch (err) {
+    next(err);
+  }
+});

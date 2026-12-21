@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import { InputType } from '@prisma/client';
 import { AppError } from '../../middleware/errorHandler';
@@ -5,6 +6,31 @@ import { env } from '../../config/env';
 import { logger } from '../../common/logging/logger';
 import * as repo from './investigation.repository';
 import { enqueueInvestigation, cancelQueuedJob } from './investigation.queue';
+
+// Simple in-memory daily per-IP counter (resets at midnight UTC)
+const ipDailyCounts = new Map<string, { day: string; count: number }>();
+
+function checkAndIncrementIpDaily(ip: string | undefined, limit: number): void {
+  if (!ip) return;
+  const day = new Date().toISOString().slice(0, 10);
+  const entry = ipDailyCounts.get(ip);
+  if (!entry || entry.day !== day) {
+    ipDailyCounts.set(ip, { day, count: 1 });
+    return;
+  }
+  if (entry.count >= limit) {
+    throw new AppError(429, 'RATE_LIMITED', `Daily IP investigation limit (${limit}) reached`);
+  }
+  entry.count += 1;
+}
+
+export function computeInputHash(inputType: string, rawInput: string, inputUrl?: string): string {
+  const basis = (inputType === 'URL' && inputUrl ? inputUrl : rawInput)
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+  return crypto.createHash('sha256').update(`${inputType}:${basis}`).digest('hex').slice(0, 32);
+}
 
 // ── Validation schema ─────────────────────────────────────────────────────────
 
@@ -25,6 +51,7 @@ export type CreateInvestigationInput = z.infer<typeof CreateInvestigationSchema>
 export async function createInvestigation(
   userId: string,
   input: CreateInvestigationInput,
+  ip?: string,
 ): Promise<{ investigationId: string; jobId: string; queued: boolean; idempotent: boolean }> {
 
   // Idempotency: return existing if key matches
@@ -42,11 +69,14 @@ export async function createInvestigation(
     }
   }
 
-  // Daily quota check
+  // Daily user quota check
   const todayCount = await repo.countTodayInvestigations(userId);
   if (todayCount >= env.DAILY_INVESTIGATIONS) {
     throw new AppError(429, 'RATE_LIMITED', `Daily investigation limit (${env.DAILY_INVESTIGATIONS}) reached`);
   }
+
+  // Daily IP quota check
+  checkAndIncrementIpDaily(ip, env.DAILY_INVESTIGATIONS_PER_IP);
 
   // Concurrent limit
   const activeCount = await repo.countActiveInvestigations(userId);
@@ -54,11 +84,14 @@ export async function createInvestigation(
     throw new AppError(429, 'RATE_LIMITED', `Max concurrent investigations (${env.CONCURRENT_INVESTIGATIONS_PER_USER}) reached`);
   }
 
+  const inputHash = computeInputHash(input.inputType, input.rawInput, input.inputUrl);
+
   // Create investigation record
   const investigation = await repo.createInvestigation({
     userId,
     inputType: input.inputType,
     rawInput: input.rawInput,
+    inputHash,
     reportLanguage: input.reportLanguage,
     ...(input.inputUrl && { inputUrl: input.inputUrl }),
     ...(input.topic && { topic: input.topic }),

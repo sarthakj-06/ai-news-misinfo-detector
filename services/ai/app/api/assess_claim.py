@@ -235,3 +235,140 @@ async def ask_assistant(
         citations=citations,
         mock_mode=not settings.llm_available,
     )
+
+
+class ChatMessageIn(BaseModel):
+    role: str = Field(pattern=r"^(user|assistant)$")
+    content: str = Field(max_length=2000)
+
+
+class ChatAssistantRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    history: list[ChatMessageIn] = Field(default_factory=list)
+    user_reports_summary: str = Field(default="", max_length=4000)
+    language: str = Field(default="en", pattern=r"^(en|hi)$")
+
+
+class ChatAssistantResponse(BaseModel):
+    reply: str
+    intent: str = "HELP"  # HELP | FIND_REPORT | FACT_CHECK
+    claim_to_check: Optional[str] = None
+    mock_mode: bool = False
+
+
+@router.post(
+    "/chat",
+    response_model=ChatAssistantResponse,
+    summary="Floating site assistant: explains Verity AI, finds user reports, or routes factual claims to the fact-check pipeline",
+)
+async def chat_assistant(
+    body: ChatAssistantRequest,
+    _: None = Depends(verify_token),
+) -> ChatAssistantResponse:
+    history_text = "\n".join(f"{m.role}: {m.content[:400]}" for m in body.history[-6:])
+    prompt = f"""You are the Verity AI site assistant. Reply in language '{body.language}' (English if 'en', Hindi if 'hi').
+
+SITE RULES:
+- Verity AI verifies claims using an 8-stage pipeline: URL/Text/Claim -> Claim Extraction -> Web Search -> Source Quality Scoring -> Evidence Assessment -> Citation Validation -> Report.
+- Verdict labels: SUPPORTED, CONTRADICTED, PARTIALLY_SUPPORTED, DISPUTED, INSUFFICIENT_EVIDENCE, NOT_VERIFIABLE.
+- Evidence strength (LOW/MODERATE/HIGH) measures retrieved evidence quality/corroboration/recency/directness, NOT truth probability.
+- CRITICAL: NEVER give a truth verdict from memory! If the user asks whether a specific factual claim, news story, statistic, quote, or event is true/fake/real, set intent="FACT_CHECK" and put the clean factual claim in "claim_to_check". In "reply", say you are starting the fact-check pipeline to verify it with real sources.
+- If the user asks to find one of their past reports, set intent="FIND_REPORT" and mention matching titles/IDs from USER REPORTS below.
+- Otherwise set intent="HELP" and answer concisely.
+
+USER'S OWN REPORTS (never invent any):
+{body.user_reports_summary or "(none)"}
+
+RECENT CHAT:
+{history_text or "(none)"}
+
+USER MESSAGE:
+{body.message}
+"""
+    schema = '{"reply": "concise helpful answer", "intent": "HELP|FIND_REPORT|FACT_CHECK", "claim_to_check": null}'
+    try:
+        result = await generate_json(prompt, schema)
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+
+    intent = str(result.get("intent", "HELP")).upper()
+    if intent not in ("HELP", "FIND_REPORT", "FACT_CHECK"):
+        intent = "HELP"
+    claim_to_check = result.get("claim_to_check")
+    if not isinstance(claim_to_check, str) or len(claim_to_check.strip()) < 5:
+        claim_to_check = None
+
+    return ChatAssistantResponse(
+        reply=str(result.get("reply") or "How can I help you with Verity AI?"),
+        intent=intent,
+        claim_to_check=claim_to_check,
+        mock_mode=not settings.llm_available,
+    )
+
+
+class ExtractMediaRequest(BaseModel):
+    mime_type: str
+    base64_data: str = Field(min_length=10, max_length=10_000_000)
+    language_hint: str = Field(default="en", pattern=r"^(en|hi)$")
+
+
+class ExtractMediaResponse(BaseModel):
+    text: str
+    method: str
+    mock_mode: bool = False
+
+
+@router.post(
+    "/extract-media",
+    response_model=ExtractMediaResponse,
+    summary="Extract text (English or Hindi) from an uploaded image or PDF",
+)
+async def extract_media_text(
+    body: ExtractMediaRequest,
+    _: None = Depends(verify_token),
+) -> ExtractMediaResponse:
+    import base64
+    raw = base64.b64decode(body.base64_data)
+
+    # First try Gemini multimodal if available (handles English & Hindi screenshots and PDFs cleanly)
+    if settings.gemini_available:
+        try:
+            import asyncio
+            from google import genai  # type: ignore
+            from google.genai import types  # type: ignore
+
+            client = genai.Client(api_key=settings.gemini_api_key)
+            prompt = (
+                "Extract ALL readable text verbatim from this file (preserve English and/or Hindi Devanagari text accurately). "
+                "Do not summarize or add commentary. Return plain text only."
+            )
+            loop = asyncio.get_running_loop()
+            response = await loop.run_in_executor(
+                None,
+                lambda: client.models.generate_content(
+                    model=settings.gemini_model,
+                    contents=[
+                        types.Part.from_bytes(data=raw, mime_type=body.mime_type),
+                        prompt,
+                    ],
+                ),
+            )
+            text = (response.text or "").strip()
+            if text:
+                return ExtractMediaResponse(text=text, method="gemini_ocr", mock_mode=False)
+        except Exception as e:
+            logger.warning("Gemini OCR failed: %s", e)
+
+    # Fallback: basic PDF stream text extraction (for text-based PDFs when no OCR key is available)
+    if body.mime_type == "application/pdf":
+        import re
+        decoded = raw.decode("latin-1", errors="ignore")
+        chunks = re.findall(r"\(([^()]{3,})\)", decoded)
+        text = " ".join(c for c in chunks if re.search(r"[A-Za-z0-9\u0900-\u097F]", c)).strip()
+        if len(text) >= 20:
+            return ExtractMediaResponse(text=text[:20000], method="pdf_basic", mock_mode=False)
+
+    raise HTTPException(
+        status_code=503,
+        detail="Could not extract text automatically (OCR quota unavailable or scanned file). Please paste the text manually or try again later.",
+    )

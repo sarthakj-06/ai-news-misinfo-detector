@@ -45,6 +45,9 @@ async function checkDatabase(): Promise<{ ok: boolean; latencyMs: number }> {
 async function checkRedis(): Promise<{ ok: boolean; latencyMs: number }> {
   const start = Date.now();
   try {
+    if (redis.status === 'wait' || redis.status === 'close' || redis.status === 'end') {
+      await withTimeout(redis.connect(), 1000).catch(() => {});
+    }
     await withTimeout(redis.ping(), 1500);
     return { ok: true, latencyMs: Date.now() - start };
   } catch (err) {

@@ -20,7 +20,7 @@ export const investigationController = {
     try {
       const userId = getUserId(req);
       const input = CreateInvestigationSchema.parse(req.body);
-      const result = await investigationService.createInvestigation(userId, input);
+      const result = await investigationService.createInvestigation(userId, input, req.ip);
 
       res.status(result.idempotent ? 200 : 202).json({
         data: result,

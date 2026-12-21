@@ -31,7 +31,7 @@ describe('App', () => {
         <App />
       </Wrapper>,
     );
-    expect(await screen.findByText('Verity AI')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Verity AI' })).toBeTruthy();
   });
 
   it('renders the tagline', async () => {

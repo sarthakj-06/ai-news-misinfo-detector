@@ -14,33 +14,58 @@ analyticsRouter.get('/overview', async (req: Request, res: Response, next: NextF
   try {
     const userId = (req as AuthenticatedRequest).user.sub;
 
-    const [statusGroups, labelGroups, sourceTypeGroups, recentInvestigations, totalClaims] =
-      await Promise.all([
-        prisma.investigation.groupBy({
-          by: ['status'],
-          where: { userId, deletedAt: null },
-          _count: { _all: true },
-        }),
-        prisma.claimAssessment.groupBy({
-          by: ['label'],
-          where: { claim: { investigation: { userId, deletedAt: null } } },
-          _count: { _all: true },
-        }),
-        prisma.evidenceSource.groupBy({
-          by: ['sourceType'],
-          where: { investigation: { userId, deletedAt: null } },
-          _count: { _all: true },
-        }),
-        prisma.investigation.findMany({
-          where: { userId, deletedAt: null },
-          select: { createdAt: true },
-          orderBy: { createdAt: 'desc' },
-          take: 200,
-        }),
-        prisma.claim.count({
-          where: { investigation: { userId, deletedAt: null } },
-        }),
-      ]);
+    const [
+      statusGroups,
+      labelGroups,
+      sourceTypeGroups,
+      relationshipGroups,
+      recentInvestigations,
+      totalClaims,
+      assessments,
+      topDomainsRaw,
+    ] = await Promise.all([
+      prisma.investigation.groupBy({
+        by: ['status'],
+        where: { userId, deletedAt: null },
+        _count: { _all: true },
+      }),
+      prisma.claimAssessment.groupBy({
+        by: ['label'],
+        where: { claim: { investigation: { userId, deletedAt: null } } },
+        _count: { _all: true },
+      }),
+      prisma.evidenceSource.groupBy({
+        by: ['sourceType'],
+        where: { investigation: { userId, deletedAt: null } },
+        _count: { _all: true },
+      }),
+      prisma.claimEvidence.groupBy({
+        by: ['relationship'],
+        where: { claim: { investigation: { userId, deletedAt: null } } },
+        _count: { _all: true },
+      }),
+      prisma.investigation.findMany({
+        where: { userId, deletedAt: null },
+        select: { createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+      prisma.claim.count({
+        where: { investigation: { userId, deletedAt: null } },
+      }),
+      prisma.claimAssessment.findMany({
+        where: { claim: { investigation: { userId, deletedAt: null } } },
+        select: { strengthComponents: true },
+        take: 200,
+      }),
+      prisma.evidenceSource.groupBy({
+        by: ['publisherDomain', 'sourceType'],
+        where: { investigation: { userId, deletedAt: null } },
+        _count: { _all: true },
+        orderBy: { _count: { publisherDomain: 'desc' } },
+        take: 8,
+      }),
+    ]);
 
     const dailyMap = new Map<string, number>();
     for (const inv of recentInvestigations) {
@@ -49,18 +74,48 @@ analyticsRouter.get('/overview', async (req: Request, res: Response, next: NextF
     }
 
     const totalInvestigations = statusGroups.reduce((sum, g) => sum + g._count._all, 0);
+    const completedCount = statusGroups.find((g) => g.status === 'COMPLETED')?._count._all ?? 0;
     const totalSources = sourceTypeGroups.reduce((sum, g) => sum + g._count._all, 0);
+
+    // Average strength components across assessments
+    let sq = 0, cor = 0, rec = 0, dir = 0, validCount = 0;
+    for (const a of assessments) {
+      const c = a.strengthComponents as Record<string, unknown> | null;
+      if (!c) continue;
+      sq += Number(c['source_quality'] ?? 0);
+      cor += Number(c['corroboration'] ?? 0);
+      rec += Number(c['recency'] ?? 0);
+      dir += Number(c['directness'] ?? 0);
+      validCount += 1;
+    }
 
     res.json({
       data: {
         totals: {
           investigations: totalInvestigations,
+          completed: completedCount,
+          completionRate: totalInvestigations > 0 ? Math.round((completedCount / totalInvestigations) * 100) : 0,
           claims: totalClaims,
+          avgClaimsPerInvestigation: totalInvestigations > 0 ? Number((totalClaims / totalInvestigations).toFixed(1)) : 0,
           sources: totalSources,
         },
         byStatus: statusGroups.map((g) => ({ status: g.status, count: g._count._all })),
         byLabel: labelGroups.map((g) => ({ label: g.label, count: g._count._all })),
         bySourceType: sourceTypeGroups.map((g) => ({ sourceType: g.sourceType, count: g._count._all })),
+        byRelationship: relationshipGroups.map((g) => ({ relationship: g.relationship, count: g._count._all })),
+        avgStrengthComponents: validCount > 0
+          ? [
+              { metric: 'Source Quality', score: Math.round((sq / validCount) * 100) },
+              { metric: 'Corroboration', score: Math.round((cor / validCount) * 100) },
+              { metric: 'Recency', score: Math.round((rec / validCount) * 100) },
+              { metric: 'Directness', score: Math.round((dir / validCount) * 100) },
+            ]
+          : [],
+        topDomains: topDomainsRaw.map((d) => ({
+          domain: d.publisherDomain,
+          sourceType: d.sourceType,
+          count: d._count._all,
+        })),
         timeline: Array.from(dailyMap.entries())
           .sort(([a], [b]) => a.localeCompare(b))
           .slice(-14)
