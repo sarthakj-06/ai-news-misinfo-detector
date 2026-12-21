@@ -211,6 +211,8 @@ export function LandingPage() {
 export function TrendingPage() {
   const { t, i18n } = useTranslation();
   const isHi = i18n.language?.startsWith('hi');
+  const [langFilter, setLangFilter] = useState<'all' | 'en' | 'hi'>('all');
+  const [search, setSearch] = useState('');
   const { data = [], isLoading, error, refetch } = useQuery({
     queryKey: ['trending'],
     queryFn: async () => {
@@ -230,6 +232,12 @@ export function TrendingPage() {
     },
   });
 
+  const filtered = data.filter((item) => {
+    const matchLang = langFilter === 'all' || item.reportLanguage === langFilter;
+    const matchSearch = !search.trim() || item.title.toLowerCase().includes(search.trim().toLowerCase());
+    return matchLang && matchSearch;
+  });
+
   return (
     <PublicShell showChat>
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
@@ -247,16 +255,47 @@ export function TrendingPage() {
           </p>
         </div>
 
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={isHi ? 'सार्वजनिक रिपोर्ट खोजें...' : 'Search public reports...'}
+            className="flex-1 min-h-[44px] px-3.5 rounded-lg border border-input bg-card text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <div className="flex gap-1.5" role="group" aria-label={isHi ? 'भाषा फ़िल्टर' : 'Filter by language'}>
+            {(['all', 'en', 'hi'] as const).map((lng) => (
+              <button
+                key={lng}
+                type="button"
+                onClick={() => setLangFilter(lng)}
+                className={cn(
+                  'min-h-[44px] px-3.5 rounded-lg border text-sm font-medium transition-colors',
+                  langFilter === lng
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-card text-foreground border-border hover:bg-muted',
+                )}
+              >
+                {lng === 'all' ? (isHi ? 'सभी' : 'All') : lng.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {isLoading && <ListSkeleton rows={5} />}
         {error && <ErrorState onRetry={() => void refetch()} />}
-        {!isLoading && !error && data.length === 0 && (
+        {!isLoading && !error && filtered.length === 0 && (
           <EmptyState
             icon={TrendingUp}
-            title={isHi ? 'अभी कोई सार्वजनिक रिपोर्ट नहीं है' : 'No public reports yet'}
+            title={isHi ? 'कोई सार्वजनिक रिपोर्ट नहीं मिली' : 'No public reports found'}
             description={
-              isHi
-                ? 'अपनी किसी भी पूर्ण रिपोर्ट पर "Public" चालू करके यहाँ साझा करें।'
-                : 'Toggle "Public" on any completed report to feature it here.'
+              data.length === 0
+                ? isHi
+                  ? 'अपनी किसी भी पूर्ण रिपोर्ट पर "Public" चालू करके यहाँ साझा करें।'
+                  : 'Toggle "Public" on any completed report to feature it here.'
+                : isHi
+                  ? 'खोज या भाषा फ़िल्टर बदलकर पुनः प्रयास करें।'
+                  : 'Try clearing your search or language filter.'
             }
             action={
               <Link to="/app/new" className={buttonVariants({ variant: 'primary' })}>
@@ -266,9 +305,9 @@ export function TrendingPage() {
           />
         )}
 
-        {!isLoading && !error && data.length > 0 && (
+        {!isLoading && !error && filtered.length > 0 && (
           <div className="grid gap-3">
-            {data.map((item) => (
+            {filtered.map((item) => (
               <Link
                 key={item.id}
                 to={`/public/${item.id}`}
