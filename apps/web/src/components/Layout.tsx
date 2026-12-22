@@ -75,7 +75,7 @@ function NotificationsMenu() {
   const items = data?.items ?? [];
 
   return (
-    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
@@ -195,6 +195,7 @@ function ProfileMenu() {
   const isHi = i18n.language?.startsWith('hi');
   const { user, accounts, isAdmin, logout, switchAccount, removeAccount } = useAuth();
   const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
 
   if (!user) return null;
 
@@ -206,11 +207,13 @@ function ProfileMenu() {
     .toUpperCase();
 
   const handleLogout = async () => {
+    setOpen(false);
     await logout();
     navigate('/auth/signin');
   };
 
   const handleSwitch = async (userId: string) => {
+    setOpen(false);
     try {
       await switchAccount(userId);
       notify.success(isHi ? 'खाता बदल दिया गया' : 'Switched account');
@@ -221,7 +224,7 @@ function ProfileMenu() {
   };
 
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
@@ -293,7 +296,10 @@ function ProfileMenu() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void removeAccount(acc.id)}
+                    onClick={() => {
+                      setOpen(false);
+                      void removeAccount(acc.id);
+                    }}
                     className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded text-muted-foreground hover:text-destructive"
                     aria-label={isHi ? 'हटाएं' : 'Remove'}
                   >

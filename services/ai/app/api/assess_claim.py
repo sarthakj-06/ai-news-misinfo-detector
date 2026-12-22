@@ -327,13 +327,84 @@ async def extract_media_text(
     body: ExtractMediaRequest,
     _: None = Depends(verify_token),
 ) -> ExtractMediaResponse:
+    import asyncio
     import base64
+    import io
+    import os
+    import subprocess
+    import tempfile
+
     raw = base64.b64decode(body.base64_data)
 
-    # First try Gemini multimodal if available (handles English & Hindi screenshots and PDFs cleanly)
+    # 1. Fast local PDF text extraction via pypdf (works offline for English & Hindi Unicode PDFs)
+    if body.mime_type == "application/pdf":
+        try:
+            from pypdf import PdfReader  # type: ignore
+
+            reader = PdfReader(io.BytesIO(raw))
+            pages_text = [(page.extract_text() or "").strip() for page in reader.pages[:20]]
+            pdf_text = "\n\n".join(t for t in pages_text if t).strip()
+            if len(pdf_text) >= 20:
+                return ExtractMediaResponse(text=pdf_text[:20000], method="pypdf", mock_mode=False)
+        except Exception as e:
+            logger.warning("pypdf extraction failed: %s", e)
+
+    # 2. Fast local Windows OCR for English images (takes ~1s, zero external API quota)
+    async def _run_windows_ocr() -> str:
+        if not (body.mime_type.startswith("image/") and os.name == "nt"):
+            return ""
+        ext_map = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
+        suffix = ext_map.get(body.mime_type, ".png")
+        tmp_path = ""
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as f:
+                f.write(raw)
+                tmp_path = f.name
+            ps_script = (
+                "$ErrorActionPreference='Stop';"
+                "Add-Type -AssemblyName System.Runtime.WindowsRuntime;"
+                "$asTaskGeneric=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'})[0];"
+                "function Await($op,$t){$m=$asTaskGeneric.MakeGenericMethod($t);$task=$m.Invoke($null,@($op));$task.Wait();return $task.Result};"
+                "[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]|Out-Null;"
+                "[Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics.Imaging,ContentType=WindowsRuntime]|Out-Null;"
+                "[Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime]|Out-Null;"
+                f"$file=Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync('{tmp_path}')) ([Windows.Storage.StorageFile]);"
+                "$stream=Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream]);"
+                "$dec=Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder]);"
+                "$bmp=Await ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap]);"
+                "$engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages();"
+                "$res=Await ($engine.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult]);"
+                "Write-Output $res.Text"
+            )
+            loop = asyncio.get_running_loop()
+            proc = await loop.run_in_executor(
+                None,
+                lambda: subprocess.run(
+                    ["powershell", "-NoProfile", "-Command", ps_script],
+                    capture_output=True,
+                    text=True,
+                    timeout=12,
+                ),
+            )
+            return (proc.stdout or "").strip() if proc.returncode == 0 else ""
+        except Exception as e:
+            logger.warning("Windows OCR failed: %s", e)
+            return ""
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+
+    if body.language_hint == "en" and body.mime_type.startswith("image/"):
+        win_text = await _run_windows_ocr()
+        if len(win_text) >= 10:
+            return ExtractMediaResponse(text=win_text[:20000], method="windows_ocr", mock_mode=False)
+
+    # 3. Gemini multimodal OCR with per-model 12s timeout (handles Hindi Devanagari & scanned PDFs)
     if settings.gemini_available:
         try:
-            import asyncio
             from google import genai  # type: ignore
             from google.genai import types  # type: ignore
 
@@ -342,24 +413,42 @@ async def extract_media_text(
                 "Extract ALL readable text verbatim from this file (preserve English and/or Hindi Devanagari text accurately). "
                 "Do not summarize or add commentary. Return plain text only."
             )
-            loop = asyncio.get_running_loop()
-            response = await loop.run_in_executor(
-                None,
-                lambda: client.models.generate_content(
-                    model=settings.gemini_model,
-                    contents=[
-                        types.Part.from_bytes(data=raw, mime_type=body.mime_type),
-                        prompt,
-                    ],
-                ),
-            )
-            text = (response.text or "").strip()
-            if text:
-                return ExtractMediaResponse(text=text, method="gemini_ocr", mock_mode=False)
-        except Exception as e:
-            logger.warning("Gemini OCR failed: %s", e)
+            models_to_try: list[str] = []
+            for m in ("gemini-2.5-flash", settings.gemini_model):
+                if m and m not in models_to_try:
+                    models_to_try.append(m)
 
-    # Fallback: basic PDF stream text extraction (for text-based PDFs when no OCR key is available)
+            loop = asyncio.get_running_loop()
+            for model_name in models_to_try:
+                try:
+                    response = await asyncio.wait_for(
+                        loop.run_in_executor(
+                            None,
+                            lambda mn=model_name: client.models.generate_content(
+                                model=mn,
+                                contents=[
+                                    types.Part.from_bytes(data=raw, mime_type=body.mime_type),
+                                    prompt,
+                                ],
+                            ),
+                        ),
+                        timeout=12.0,
+                    )
+                    text = (response.text or "").strip()
+                    if text:
+                        return ExtractMediaResponse(text=text, method=f"gemini_ocr:{model_name}", mock_mode=False)
+                except Exception as e:
+                    logger.warning("Gemini OCR failed on %s: %s", model_name, e)
+        except Exception as e:
+            logger.warning("Gemini OCR init failed: %s", e)
+
+    # 4. Windows OCR fallback if language_hint was 'hi' and Gemini was unavailable
+    if body.language_hint != "en" and body.mime_type.startswith("image/"):
+        win_text = await _run_windows_ocr()
+        if win_text:
+            return ExtractMediaResponse(text=win_text[:20000], method="windows_ocr", mock_mode=False)
+
+    # 4. Basic PDF stream fallback
     if body.mime_type == "application/pdf":
         import re
         decoded = raw.decode("latin-1", errors="ignore")
@@ -370,5 +459,5 @@ async def extract_media_text(
 
     raise HTTPException(
         status_code=503,
-        detail="Could not extract text automatically (OCR quota unavailable or scanned file). Please paste the text manually or try again later.",
+        detail="Could not extract text automatically (OCR quota unavailable or no readable text detected). Please paste the text manually or try again later.",
     )

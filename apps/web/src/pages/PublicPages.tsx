@@ -16,6 +16,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { LabelBadge, RelationshipBadge, StrengthBadge } from '../components/Badges';
 import { PublicShell } from '../components/Layout';
 import {
@@ -33,6 +34,7 @@ import { cn } from '../lib/utils';
 export function LandingPage() {
   const { t, i18n } = useTranslation();
   const isHi = i18n.language?.startsWith('hi');
+  const { user } = useAuth();
   const [excerptOpen, setExcerptOpen] = useState(false);
 
   const steps = [
@@ -86,13 +88,22 @@ export function LandingPage() {
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 justify-center items-stretch sm:items-center pt-1">
-            <Link to="/auth/signup" className={buttonVariants({ variant: 'primary', size: 'lg' })}>
-              {t('auth.signUp')}
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link to="/auth/signin" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-              {t('auth.signIn')}
-            </Link>
+            {user ? (
+              <Link to="/app" className={buttonVariants({ variant: 'primary', size: 'lg' })}>
+                {isHi ? 'डैशबोर्ड पर जाएं' : 'Go to Dashboard'}
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            ) : (
+              <>
+                <Link to="/auth/signup" className={buttonVariants({ variant: 'primary', size: 'lg' })}>
+                  {t('auth.signUp')}
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link to="/auth/signin" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+                  {t('auth.signIn')}
+                </Link>
+              </>
+            )}
             <Link to="/trending" className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
               <TrendingUp className="w-4 h-4" />
               {isHi ? 'सार्वजनिक रिपोर्ट' : 'Trending Checks'}
@@ -211,6 +222,7 @@ export function LandingPage() {
 export function TrendingPage() {
   const { t, i18n } = useTranslation();
   const isHi = i18n.language?.startsWith('hi');
+  const { user } = useAuth();
   const [langFilter, setLangFilter] = useState<'all' | 'en' | 'hi'>('all');
   const [search, setSearch] = useState('');
   const { data = [], isLoading, error, refetch } = useQuery({
@@ -242,8 +254,8 @@ export function TrendingPage() {
     <PublicShell showChat>
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
         <div className="space-y-1.5">
-          <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline min-h-[44px] sm:min-h-0">
-            <ArrowLeft className="w-4 h-4" /> {t('app.back')}
+          <Link to={user ? '/app' : '/'} className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline min-h-[44px] sm:min-h-0">
+            <ArrowLeft className="w-4 h-4" /> {user ? (isHi ? 'डैशबोर्ड पर वापस' : 'Back to Dashboard') : t('app.back')}
           </Link>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
             {isHi ? 'ट्रेंडिंग सार्वजनिक रिपोर्ट' : 'Trending Public Checks'}

@@ -199,5 +199,5 @@ export async function extractMediaText(payload: {
   base64_data: string;
   language_hint: 'en' | 'hi';
 }): Promise<ExtractMediaResult> {
-  return aiPost<ExtractMediaResult>('/api/v1/ai/extract-media', payload, 60_000);
+  return aiPost<ExtractMediaResult>('/api/v1/ai/extract-media', payload, 90_000);
 }
